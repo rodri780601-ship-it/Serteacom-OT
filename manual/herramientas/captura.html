@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- Página auxiliar para generar las capturas del manual. No forma parte del sistema.
+     Parámetros (query string):
+       u     id del usuario con que se ingresa (u1, t1, k1…); sin u se queda en la página de ingreso
+       r     ruta a mostrar (por ejemplo #/ordenes o #/ot/OT-2026-0139)
+       tab   pestaña del detalle de la orden a abrir
+       pre   escenario: login (perfil y usuario elegidos), reset (contraseña restablecida), nuevaeq
+       sel   selector CSS del elemento a recortar; su rectángulo queda en el elemento #rect
+       hasta selector (dentro de sel) donde termina el recorte
+       pad   margen alrededor del elemento recortado, en píxeles
+       filas máximo de filas por tabla dentro del elemento -->
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../css/styles.css">
+<style>.toast{display:none!important}body{background:var(--ground)}</style>
+</head>
+<body>
+<div id="app"></div>
+<script>try { localStorage.clear(); } catch (e) {} history.replaceState(null, '', location.pathname + location.search + '#/');</script>
+<script src="../../js/data.js"></script>
+<script src="../../js/app.js"></script>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  function $(s) { return document.querySelector(s); }
+  // Cambia la ruta sin generar un evento asíncrono que vuelva a dibujar la pantalla
+  function go(h) { history.replaceState(null, '', location.pathname + location.search + h); window.dispatchEvent(new HashChangeEvent('hashchange')); }
+  window.confirm = function () { return true; };
+  var u = q.get('u');
+  if (u) {
+    var rol = { u: 'jefe', t: 'tecnico', k: 'cliente' }[u[0]];
+    $('input[name=perfil][value=' + rol + ']').click();
+    $('[data-pickuser=' + u + ']').click();
+    $('[data-loginform]').requestSubmit();
+    go(q.get('r') || '#/');
+  }
+  if (u && q.get('tab')) { var t = $('[data-tab=' + q.get('tab') + ']'); if (t) t.click(); }
+  var pre = q.get('pre');
+  if (pre === 'login') { $('input[name=perfil][value=tecnico]').click(); $('[data-pickuser=t3]').click(); document.activeElement.blur(); }
+  if (pre === 'reset') { $('[data-uid=t3]').click(); }
+  if (pre === 'nuevaeq') { var s = $('[data-pickeq]'); s.value = 'nuevo'; s.dispatchEvent(new Event('change', { bubbles: true })); }
+  if (document.activeElement) document.activeElement.blur();
+  window.scrollTo(0, 0);
+  var sel = q.get('sel'), el = sel ? $(sel) : null, pad = +(q.get('pad') || 0);
+  if (el) {
+    // Se lleva el elemento a la esquina superior izquierda, con su ancho original, para que el
+    // recorte no dependa de la posición que tenga en la ventana
+    // filas: deja como máximo esa cantidad de filas en cada tabla (para tablas largas)
+    if (q.get('filas')) el.querySelectorAll('tbody').forEach(function (tb) { Array.prototype.slice.call(tb.rows, +q.get('filas')).forEach(function (r) { r.remove(); }); });
+    // La pantalla completa (.layout) toma la altura de su contenido y no la de la ventana
+    el.style.minHeight = '0'; el.querySelectorAll('.sidebar').forEach(function (sb) { sb.style.height = 'auto'; sb.style.position = 'static'; });
+    var w = el.getBoundingClientRect().width, box = document.createElement('div');
+    box.style.cssText = 'position:absolute;left:0;top:0;z-index:99;background:var(--ground);padding:' + pad + 'px;width:' + (w + 2 * pad) + 'px';
+    box.appendChild(el); document.body.appendChild(box);
+    document.getElementById('app').style.display = 'none';
+    var b = box.getBoundingClientRect(), alto = b.height;
+    // hasta: el recorte termina justo antes de este elemento (dentro del elemento recortado)
+    var fin = q.get('hasta') ? el.querySelector(q.get('hasta')) : null;
+    if (fin) alto = fin.getBoundingClientRect().top - b.top;
+    salida('RECT:0,0,' + Math.ceil(b.width) + ',' + Math.ceil(alto));
+  } else salida('RECT:none');
+  function salida(t) { var o = document.createElement('div'); o.id = 'rect'; o.hidden = true; o.textContent = t; document.body.appendChild(o); }
+})();
+</script>
+</body>
+</html>

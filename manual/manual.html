@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<title>Manual de uso · Serteacom OT</title>
+<!-- Fuente del manual en PDF. Para regenerar el PDF: python manual/herramientas/generar.py -->
+<style>
+@page { size: A4; margin: 17mm 16mm 18mm 16mm;
+  @bottom-left { content: "Serteacom OT · Manual de uso · Maqueta funcional"; font: 8pt "Segoe UI", Arial, sans-serif; color: #6B7682; }
+  @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt "Segoe UI", Arial, sans-serif; color: #6B7682; } }
+@page portada { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } }
+:root { --navy:#0E1B2A; --orange:#F07D1A; --orange-d:#B2530B; --ink:#1A2430; --muted:#4A5664; --line:#D9DDD6; --ground:#F3F4F1; --info:#1F4F82; --info-bg:#E5EEF8; --warn:#8A5A00; --warn-bg:#FFF1D6; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; font-size: 10pt; line-height: 1.45; color: var(--ink); counter-reset: fig; }
+h1, h2, h3 { color: var(--navy); line-height: 1.2; break-after: avoid; page-break-after: avoid; }
+h1 { font-size: 22pt; margin: 0 0 4mm; padding-bottom: 3mm; border-bottom: 1.2mm solid var(--orange); }
+h2 { font-size: 13.5pt; margin: 7mm 0 2.5mm; }
+h3 { font-size: 11pt; margin: 5mm 0 2mm; }
+p { margin: 0 0 2.5mm; }
+ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+li { margin-bottom: 1mm; }
+a { color: var(--orange-d); text-decoration: none; }
+b, strong { color: var(--navy); }
+.capitulo { break-before: page; page-break-before: always; }
+.intro { color: var(--muted); font-size: 10.5pt; margin-bottom: 4mm; }
+/* Bloques que no deben cortarse entre páginas */
+figure, table, .nota, .duo, .pasos, .ficha, h2 + p, h3 + p { break-inside: avoid; page-break-inside: avoid; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+/* Figuras */
+figure { margin: 3mm 0 5mm; counter-increment: fig; }
+/* Las imágenes se reducen manteniendo su proporción: nunca más anchas que la página ni más altas que 200 mm */
+figure img { display: block; width: auto; height: auto; max-width: 100%; max-height: 200mm; margin: 0 auto; border: 0.3mm solid var(--line); border-radius: 1.5mm; }
+figure.medio img { max-width: 150mm; }
+figure.medio.bajo img { max-height: 150mm; }
+/* Título + texto + figura que deben quedar en la misma página */
+.bloque { break-inside: avoid; page-break-inside: avoid; }
+figcaption { font-size: 8.5pt; color: var(--muted); text-align: center; margin-top: 1.8mm; }
+figcaption::before { content: "Figura " counter(fig) ". "; font-weight: 700; color: var(--navy); }
+/* Texto + captura lateral */
+.duo { display: grid; grid-template-columns: 1fr 66mm; gap: 7mm; align-items: start; margin: 2mm 0 5mm; }
+.duo figure { margin: 0; }
+.duo figure img { max-height: 190mm; }
+.duo > div > :last-child { margin-bottom: 0; }
+/* Pasos numerados */
+ol.pasos { list-style: none; padding: 0; counter-reset: paso; }
+ol.pasos > li { counter-increment: paso; position: relative; padding-left: 8.5mm; margin-bottom: 2mm; }
+ol.pasos > li::before { content: counter(paso); position: absolute; left: 0; top: 0.2mm; width: 5.6mm; height: 5.6mm; border-radius: 50%; background: var(--orange); color: var(--navy); font-weight: 700; font-size: 8.5pt; text-align: center; line-height: 5.6mm; }
+/* Notas destacadas */
+.nota { border-left: 1.4mm solid var(--info); background: var(--info-bg); padding: 2.5mm 4mm; border-radius: 1mm; margin: 3mm 0 4mm; font-size: 9.5pt; }
+.nota.aviso { border-color: var(--orange); background: var(--warn-bg); }
+.nota b:first-child { display: block; margin-bottom: 0.5mm; }
+/* Tablas */
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 5mm; font-size: 9pt; }
+th { background: var(--navy); color: #fff; text-align: left; padding: 1.8mm 2.5mm; font-weight: 600; }
+td { border-bottom: 0.3mm solid var(--line); padding: 1.6mm 2.5mm; vertical-align: top; }
+tr:nth-child(even) td { background: #F7F8F6; }
+td:first-child { font-weight: 600; color: var(--navy); }
+code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2mm 1.2mm; border-radius: 0.8mm; font-size: 9pt; }
+.etiqueta { display: inline-block; padding: 0.2mm 2mm; border-radius: 3mm; font-size: 8.5pt; font-weight: 600; background: var(--ground); }
+.punto { display: inline-block; width: 2.6mm; height: 2.6mm; border-radius: 50%; vertical-align: -0.2mm; margin-right: 1mm; }
+/* Portada */
+.portada { page: portada; height: 297mm; background: var(--navy); color: #C9D2DC; padding: 28mm 22mm; display: flex; flex-direction: column; justify-content: space-between; }
+.portada .marca { display: flex; align-items: center; gap: 4mm; font-size: 14pt; font-weight: 800; letter-spacing: 0.08em; color: #fff; }
+.portada .marca span { width: 11mm; height: 11mm; border-radius: 2mm; background: var(--orange); display: inline-block; }
+.portada h1 { color: #fff; font-size: 34pt; border: 0; margin: 0 0 5mm; padding: 0; }
+.portada .sub { font-size: 14pt; color: #fff; margin-bottom: 10mm; }
+.portada .perfiles { display: flex; gap: 4mm; }
+.portada .perfiles div { flex: 1; border: 0.4mm solid #33475C; border-radius: 2mm; padding: 4mm; font-size: 9.5pt; }
+.portada .perfiles b { color: #F59A45; display: block; font-size: 11pt; margin-bottom: 1mm; }
+.portada .aviso { border: 0.6mm solid var(--orange); border-left-width: 2mm; background: rgba(240,125,26,.14); border-radius: 2mm; padding: 4mm 5mm; color: #fff; font-size: 10pt; }
+.portada .aviso b { color: #F59A45; display: block; letter-spacing: 0.05em; }
+.portada .pie { font-size: 9pt; display: flex; justify-content: space-between; border-top: 0.3mm solid #33475C; padding-top: 4mm; }
+/* Índice */
+.toc { columns: 1; }
+.toc ol { list-style: none; padding: 0; margin: 0; }
+.toc > ol > li { margin: 3.2mm 0 1mm; font-weight: 700; color: var(--navy); font-size: 10.5pt; }
+.toc li li { font-weight: 400; font-size: 9.5pt; margin: 0.8mm 0 0.8mm 7mm; color: var(--ink); }
+.toc a { color: inherit; display: flex; gap: 2mm; }
+.toc a .t { flex: none; }
+.toc a .r { flex: 1; border-bottom: 0.3mm dotted #9AA4AE; margin-bottom: 1.2mm; }
+.toc a .p { flex: none; min-width: 6mm; text-align: right; }
+.marca-fin { color: #fff; font-size: 1pt; }
+</style>
+</head>
+<body>
+
+<!-- ======================================================= PORTADA -->
+<section class="portada">
+  <div>
+    <div class="marca"><span></span>SERTEACOM</div>
+  </div>
+  <div>
+    <h1>Manual de uso del sistema de órdenes de trabajo</h1>
+    <p class="sub">Guía detallada para el jefe de operaciones, los técnicos y los clientes</p>
+    <div class="perfiles">
+      <div><b>Jefe de operaciones</b>Asigna, cotiza, controla la calidad, coordina la entrega y administra usuarios.</div>
+      <div><b>Técnico</b>Recibe el equipo, diagnostica, ejecuta el trabajo y registra todo lo que hace.</div>
+      <div><b>Cliente</b>Solicita trabajos, aprueba cotizaciones, coordina la entrega y evalúa el servicio.</div>
+    </div>
+  </div>
+  <div>
+    <div class="aviso"><b>MAQUETA FUNCIONAL</b>Este manual describe la maqueta de demostración de la propuesta de sistema de órdenes de trabajo para Serteacom. No es el sistema en producción: las empresas, personas, equipos y montos son ficticios.</div>
+    <p></p>
+    <div class="pie"><span>Versión 1.0 · Diciembre de 2026</span><span>Serteacom OT · Trazabilidad de trabajos</span></div>
+  </div>
+</section>
+
+<!-- ======================================================= ÍNDICE -->
+<section class="capitulo">
+  <h1>Contenido</h1>
+  <nav class="toc" id="indice"></nav>
+  <span class="marca-fin">FIN-DEL-INDICE</span>
+</section>
+
+<!-- ======================================================= 1 -->
+<section class="capitulo">
+  <h1 id="c1">1. Introducción</h1>
+  <p class="intro">Este capítulo explica qué es el sistema, qué perfiles existen y cómo avanza una orden de trabajo desde la solicitud hasta el cierre.</p>
+
+  <h2 id="c1-1">1.1 Qué es el sistema</h2>
+  <p>Serteacom OT es un sistema de trazabilidad de órdenes de trabajo (OT) para los servicios de reparación y mantención de equipos industriales: bombas, motores eléctricos, bobinados, reductores, ventiladores, mecánica de precisión, análisis de vibraciones, balanceo, alineación, ensayos eléctricos, automatización y servicios en terreno.</p>
+  <p>Reúne en un solo lugar todo lo que ocurre con cada trabajo: quién lo pidió, qué equipo es, qué se diagnosticó, cuánto cuesta, quién lo ejecutó, qué mediciones y repuestos se registraron, cuándo se entregó y cómo lo evaluó el cliente.</p>
+  <div class="nota aviso"><b>Esta versión es una maqueta funcional</b>Sirve para demostrar la propuesta. Todo funciona dentro del navegador: los datos se guardan solo en el equipo y el navegador donde se usa, y los correos se simulan (quedan registrados en la orden, pero no se envían). Para usarla, abra el archivo <code>index.html</code> con Chrome, Edge o Firefox.</div>
+
+  <h2 id="c1-2">1.2 Perfiles de usuario</h2>
+  <p>Cada persona ingresa con un perfil. El perfil define qué ve y qué puede hacer.</p>
+  <table>
+    <tr><th style="width:24%">Perfil</th><th style="width:40%">Qué hace</th><th>Qué ve</th></tr>
+    <tr><td>Jefe de operaciones</td><td>Asigna técnicos, prepara cotizaciones, hace el control de calidad, coordina y registra la entrega, y administra clientes, técnicos y usuarios.</td><td>Todas las órdenes, el tablero, los indicadores, la trazabilidad completa y la bitácora del sistema.</td></tr>
+    <tr><td>Técnico</td><td>Recibe el equipo, diagnostica, ejecuta el trabajo, registra mediciones, repuestos, horas, fotos y avance, y envía el trabajo a control de calidad.</td><td>Solo las órdenes que tiene asignadas y el historial de los equipos.</td></tr>
+    <tr><td>Cliente</td><td>Crea solicitudes, aprueba o rechaza cotizaciones, coordina la entrega, confirma la recepción y evalúa el servicio.</td><td>Solo las órdenes de su empresa, en 7 etapas simplificadas. No ve el avance interno ni el control de calidad.</td></tr>
+  </table>
+
+  <h2 id="c1-3">1.3 Ciclo de vida de una orden</h2>
+  <p>Una orden avanza por 11 estados. En cada uno, una sola persona es responsable de la siguiente acción; el sistema la marca con el aviso <b>«Requiere su acción»</b>.</p>
+  <table>
+    <tr><th style="width:5%">N°</th><th style="width:25%">Estado</th><th>Qué significa</th><th style="width:20%">Responsable</th></tr>
+    <tr><td>1</td><td>Nueva solicitud</td><td>El cliente (u operaciones) registró la solicitud.</td><td>Jefe de operaciones</td></tr>
+    <tr><td>2</td><td>Asignada</td><td>Se aceptó la solicitud y se asignó un técnico.</td><td>Técnico</td></tr>
+    <tr><td>3</td><td>En diagnóstico</td><td>El técnico recibió el equipo y lo está diagnosticando.</td><td>Técnico</td></tr>
+    <tr><td>4</td><td>Cotización en preparación</td><td>Con el diagnóstico, operaciones prepara la cotización.</td><td>Jefe de operaciones</td></tr>
+    <tr><td>5</td><td>Esperando aprobación</td><td>El cliente debe aprobar o rechazar la cotización.</td><td>Cliente</td></tr>
+    <tr><td>6</td><td>En ejecución</td><td>El técnico ejecuta el trabajo aprobado.</td><td>Técnico</td></tr>
+    <tr><td>7</td><td>Control de calidad</td><td>Operaciones revisa el trabajo terminado.</td><td>Jefe de operaciones</td></tr>
+    <tr><td>8</td><td>Lista para entrega</td><td>El equipo está listo; el cliente debe coordinar la entrega.</td><td>Cliente</td></tr>
+    <tr><td>9</td><td>Entrega coordinada</td><td>Hay fecha y modalidad; operaciones registra el despacho.</td><td>Jefe de operaciones</td></tr>
+    <tr><td>10</td><td>Entregada</td><td>El equipo fue entregado; el cliente confirma la recepción.</td><td>Cliente</td></tr>
+    <tr><td>11</td><td>Cerrada</td><td>Trabajo terminado, evaluado y con garantía vigente.</td><td>—</td></tr>
+  </table>
+  <p>Además, una solicitud puede quedar <b>Rechazada</b> (operaciones no la acepta) o <b>Cancelada</b> (la cancela el cliente antes de ser aceptada, u operaciones durante la cotización). El control de calidad puede <b>devolver</b> el trabajo al técnico, y el cliente puede <b>rechazar</b> la cotización para que se prepare una nueva.</p>
+
+  <h2 id="c1-4">1.4 Conceptos usados en el manual</h2>
+  <table>
+    <tr><th style="width:28%">Término</th><th>Significado</th></tr>
+    <tr><td>Orden de trabajo (OT)</td><td>Registro de un trabajo, con número único del tipo <code>OT-2026-0137</code>.</td></tr>
+    <tr><td>TAG</td><td>Código interno con que el cliente identifica el equipo en su planta.</td></tr>
+    <tr><td>Orden de compra (OC)</td><td>Número de compra del cliente que respalda la cotización aprobada.</td></tr>
+    <tr><td>Modalidad</td><td><b>En taller</b> (el equipo se trae a Serteacom) o <b>en terreno</b> (el trabajo se hace donde está el equipo).</td></tr>
+    <tr><td>Prioridad</td><td>Normal, Alta o Crítica (equipo detenido sin respaldo).</td></tr>
+    <tr><td>Plazo comprometido</td><td>Fecha de entrega que se calcula al aprobar la cotización: fecha de aprobación más el plazo cotizado.</td></tr>
+    <tr><td>Control de calidad</td><td>Revisión del trabajo terminado antes de avisar al cliente que está listo.</td></tr>
+    <tr><td>Informe técnico</td><td>Documento imprimible con el diagnóstico, los trabajos realizados, las mediciones, los repuestos, las fotos y la garantía.</td></tr>
+    <tr><td>Trazabilidad</td><td>Registro de cada acción sobre una orden: quién, qué y cuándo. Solo lo ve el jefe de operaciones.</td></tr>
+  </table>
+</section>
+
+<!-- ======================================================= 2 -->
+<section class="capitulo">
+  <h1 id="c2">2. Ingreso al sistema y cuenta</h1>
+  <p class="intro">Todos los perfiles ingresan desde la misma página. Este capítulo explica cómo ingresar, cómo crear la contraseña propia y qué hacer si hay problemas.</p>
+
+  <div class="bloque">
+  <h2 id="c2-1">2.1 Página de ingreso</h2>
+  <figure class="ancho"><img src="img/ingreso.jpg" alt="Página de ingreso"><figcaption>Página de ingreso con el perfil Técnico y el usuario Jorge Vidal seleccionados.</figcaption></figure>
+  </div>
+  <ol class="pasos">
+    <li>Haga clic en su <b>perfil</b>: Jefe de operaciones, Técnico o Cliente.</li>
+    <li>Abajo aparece la sección <b>Usuario</b> con las personas de ese perfil. Haga clic en su nombre: el correo se completa solo.</li>
+    <li>Escriba su <b>contraseña</b>. En la maqueta, si el usuario aún usa la contraseña de demostración, esta también se completa sola. El botón <b>Mostrar</b> permite ver lo escrito.</li>
+    <li>Presione <b>Ingresar</b>. El sistema abre la página de inicio de su perfil.</li>
+  </ol>
+  <p>También puede escribir el correo a mano en lugar de elegir su nombre. En la parte izquierda de la página se resumen las 7 etapas del proceso y se muestra el aviso de maqueta funcional; desde allí también puede descargar este manual.</p>
+
+  <h2 id="c2-2">2.2 Usuarios de demostración</h2>
+  <p>La maqueta trae usuarios ficticios. Cada perfil tiene una contraseña de demostración:</p>
+  <table>
+    <tr><th style="width:24%">Perfil</th><th>Usuarios (correo)</th><th style="width:22%">Contraseña</th></tr>
+    <tr><td>Jefe de operaciones</td><td>Patricio Rojas · operaciones@serteacom.cl</td><td><code>Operaciones2026</code></td></tr>
+    <tr><td>Técnico</td><td>Luis Contreras · lcontreras@serteacom.cl<br>Marcela Fuentes · mfuentes@serteacom.cl<br>Jorge Vidal · jvidal@serteacom.cl</td><td><code>Tecnico2026</code></td></tr>
+    <tr><td>Cliente</td><td>Andrea Soto (Sanitaria Pehuén) · andrea.soto@pehuen.example<br>Felipe Araya (Minera Cerro Alto) · faraya@cerroalto.example<br>Camila Herrera (Alimentos Lircay) · cherrera@lircay.example</td><td><code>Cliente2026</code></td></tr>
+  </table>
+
+  <h2 id="c2-3">2.3 Primer ingreso con contraseña temporal</h2>
+  <p>Cuando el jefe de operaciones crea un usuario o le restablece la contraseña, el sistema genera una <b>contraseña temporal</b> (por ejemplo <code>kryvf-BRbBf</code>) que el jefe entrega a la persona.</p>
+  <ol class="pasos">
+    <li>Ingrese con su perfil, su correo y la contraseña temporal.</li>
+    <li>El sistema muestra la pantalla <b>«Cree su contraseña»</b> y no permite continuar sin cambiarla.</li>
+    <li>Escriba una contraseña nueva de al menos 8 caracteres, con letras y números, y repítala.</li>
+    <li>Presione <b>Guardar contraseña</b>. Desde ese momento ingresa con su contraseña nueva.</li>
+  </ol>
+
+  <h2 id="c2-4">2.4 Cambiar la contraseña</h2>
+  <div class="duo">
+    <div>
+      <p>Cualquier usuario puede cambiar su contraseña en cualquier momento:</p>
+      <ol class="pasos">
+        <li>En el menú lateral, sección <b>Cuenta</b>, haga clic en <b>Cambiar contraseña</b>.</li>
+        <li>Escriba su contraseña actual.</li>
+        <li>Escriba la contraseña nueva (al menos 8 caracteres, con letras y números) y repítala.</li>
+        <li>Presione <b>Guardar contraseña</b>.</li>
+      </ol>
+      <p>La contraseña nueva debe ser distinta de la actual. Las contraseñas se guardan cifradas: nadie, ni siquiera el jefe de operaciones, puede verlas.</p>
+    </div>
+    <figure><img src="img/clave.jpg" alt="Cambiar contraseña"><figcaption>Formulario para cambiar la contraseña.</figcaption></figure>
+  </div>
+
+  <h2 id="c2-5">2.5 Cerrar sesión</h2>
+  <p>Haga clic en su nombre, arriba a la derecha (dice <b>«Cerrar sesión»</b> bajo su perfil). El sistema vuelve a la página de ingreso con su perfil ya seleccionado. Cierre la sesión siempre que use un computador compartido.</p>
+
+  <h2 id="c2-6">2.6 Problemas al ingresar</h2>
+  <table>
+    <tr><th style="width:38%">Mensaje</th><th>Qué hacer</th></tr>
+    <tr><td>Correo o contraseña incorrectos.</td><td>Revise el correo y la contraseña (distingue mayúsculas y minúsculas). Use <b>Mostrar</b> para ver lo escrito.</td></tr>
+    <tr><td>Esta cuenta no tiene el perfil «…».</td><td>Su cuenta pertenece a otro perfil. Seleccione el perfil que le corresponde.</td></tr>
+    <tr><td>Demasiados intentos fallidos.</td><td>Tras 5 intentos fallidos el ingreso se bloquea 30 segundos. Espere y vuelva a intentar.</td></tr>
+    <tr><td>Olvidé mi contraseña.</td><td>Pida al jefe de operaciones que la restablezca (ver 4.17). Recibirá una contraseña temporal.</td></tr>
+  </table>
+  <div class="nota"><b>Restablecer datos de demostración</b>El botón <b>«Restablecer datos de demostración»</b> de la página de ingreso (y el enlace <b>«Restablecer datos»</b> del menú lateral) borra todos los cambios hechos en el navegador y vuelve la maqueta a su estado inicial, incluidas las contraseñas. Pide confirmación antes de hacerlo.</div>
+</section>
+
+<!-- ======================================================= 3 -->
+<section class="capitulo">
+  <h1 id="c3">3. Elementos comunes de la pantalla</h1>
+  <p class="intro">Las pantallas de los tres perfiles comparten la misma estructura. Conocerla facilita el uso del resto del sistema.</p>
+
+  <h2 id="c3-1">3.1 Estructura general</h2>
+  <ul>
+    <li><b>Menú lateral</b> (izquierda): las secciones disponibles para su perfil. Los números al lado de cada opción indican cuántas órdenes requieren su acción o están activas.</li>
+    <li><b>Buscador</b> (arriba): busca por número de orden, equipo, número de serie, TAG, cliente, servicio u orden de compra, y muestra el resultado en la lista de órdenes.</li>
+    <li><b>Notificaciones</b> (campana): avisos de lo que pasó con sus órdenes. El número rojo indica los avisos sin leer. Al hacer clic en un aviso se abre la orden; <b>«Marcar todas como leídas»</b> limpia el contador.</li>
+    <li><b>Usuario</b> (arriba a la derecha): su nombre y perfil; al hacer clic se cierra la sesión.</li>
+    <li><b>Franja de demostración</b> (arriba): recuerda que es una maqueta y que los datos se guardan solo en este navegador.</li>
+  </ul>
+
+  <div class="bloque">
+  <h2 id="c3-2">3.2 Detalle de una orden</h2>
+  <p>Al hacer clic en cualquier orden se abre su detalle. Arriba aparece la <b>cabecera</b> con el número, el estado, la prioridad, el plazo y los datos principales; debajo, la <b>barra de etapas</b> muestra en qué punto del proceso está la orden y la fecha de cada etapa ya cumplida.</p>
+  <figure class="ancho"><img src="img/jefe-detalle.jpg" alt="Cabecera de la orden"><figcaption>Cabecera y barra de etapas de una orden en control de calidad, vista por el jefe de operaciones.</figcaption></figure>
+  </div>
+  <p>Más abajo hay dos zonas:</p>
+  <ul>
+    <li><b>Pestañas</b> (izquierda): <b>Resumen y diagnóstico</b>, <b>Cotización</b>, <b>Trabajo técnico</b> (jefe y técnico), <b>Calidad y entrega</b> (para el cliente, <b>Entrega</b>), <b>Mensajes</b> y <b>Trazabilidad</b> (solo jefe).</li>
+    <li><b>Panel de acción</b> (derecha): si la orden requiere una acción suya, aparece un recuadro con borde naranja y el formulario para hacerla. Si no, aparece un recuadro <b>«En espera»</b> que indica qué falta y quién es el responsable. Debajo están los <b>contactos</b> de la orden.</li>
+  </ul>
+  <p>El botón <b>Informe técnico</b> de la cabecera abre el informe imprimible (ver 4.12).</p>
+
+  <h2 id="c3-3">3.3 Indicadores de prioridad y plazo</h2>
+  <table>
+    <tr><th style="width:30%">Indicador</th><th>Significado</th></tr>
+    <tr><td>Prioridad Normal / <span style="color:#B2530B">Alta</span> / <span style="color:#B42318">Crítica</span></td><td>Urgencia del trabajo. Crítica se usa para equipos detenidos sin respaldo.</td></tr>
+    <tr><td><span class="punto" style="background:#9AA4AE"></span>Sin plazo aún</td><td>La cotización todavía no se aprueba, por lo que no hay fecha comprometida.</td></tr>
+    <tr><td><span class="punto" style="background:#1E9E58"></span>Vence (fecha) / Cumplido</td><td>Dentro del plazo, o entregado a tiempo.</td></tr>
+    <tr><td><span class="punto" style="background:#D99A00"></span>Vence en 1 o 2 días</td><td>El plazo está por vencer.</td></tr>
+    <tr><td><span class="punto" style="background:#B42318"></span>Vencido / Entregado con atraso</td><td>El plazo ya pasó, o la entrega fue posterior al plazo.</td></tr>
+  </table>
+  <p>Cada estado tiene además una etiqueta de color (por ejemplo, <span class="etiqueta" style="background:#EAE7FB;color:#4B3CA7">En ejecución</span> o <span class="etiqueta" style="background:#FFF1D6;color:#8A5A00">Esperando aprobación</span>) que se repite en las listas, el tablero y el detalle.</p>
+</section>
+
+<!-- ======================================================= 4 -->
+<section class="capitulo">
+  <h1 id="c4">4. Manual del jefe de operaciones</h1>
+  <p class="intro">El jefe de operaciones administra el sistema: recibe las solicitudes, asigna técnicos, cotiza, controla la calidad, coordina la entrega y gestiona clientes, técnicos y usuarios. Su menú tiene dos grupos: <b>Operación</b> (Panel, Tablero, Órdenes de trabajo, Nueva orden) y <b>Gestión</b> (Equipos, Clientes, Técnicos, Usuarios y accesos, Bitácora).</p>
+
+  <div class="bloque">
+  <h2 id="c4-1">4.1 Panel de operaciones</h2>
+  <p>Es la página de inicio del jefe. Resume lo que necesita atención hoy.</p>
+  <figure class="ancho"><img src="img/jefe-panel.jpg" alt="Panel de operaciones" style="max-height:185mm"><figcaption>Panel de operaciones del jefe.</figcaption></figure>
+  </div>
+  <ul>
+    <li><b>Indicadores</b>: órdenes activas, solicitudes nuevas sin asignar, órdenes en riesgo de plazo, tiempo promedio de ciclo de las órdenes cerradas y porcentaje de cumplimiento de plazo.</li>
+    <li><b>Requieren su acción</b>: órdenes cuya siguiente acción le corresponde (asignar, cotizar, revisar calidad, registrar despacho).</li>
+    <li><b>Órdenes en riesgo de plazo</b>: órdenes vencidas o que vencen en 1 o 2 días.</li>
+    <li><b>Carga por técnico</b> y <b>Órdenes por estado</b>: gráficos de barras para repartir el trabajo y ver dónde se acumulan las órdenes.</li>
+  </ul>
+  <p>Los botones <b>Nueva orden</b> y <b>Ver tablero</b> llevan directamente a esas secciones.</p>
+
+  <div class="bloque">
+  <h2 id="c4-2">4.2 Órdenes de trabajo</h2>
+  <p>Lista todas las órdenes, separadas en dos recuadros: <b>Sin asignar</b> (borde naranja: solicitudes que aún no tienen técnico) y <b>Asignadas</b> (borde azul). Cada recuadro muestra cuántas órdenes contiene.</p>
+  <figure class="ancho"><img src="img/jefe-ordenes.jpg" alt="Órdenes de trabajo"><figcaption>Lista de órdenes del jefe, separada entre sin asignar y asignadas (se muestran solo las primeras filas de cada recuadro).</figcaption></figure>
+  </div>
+  <ul>
+    <li><b>Filtros</b>: por estado (todos, solo activas o un estado específico), por cliente y por técnico. <b>Limpiar filtros</b> los quita. Los filtros se aplican a los dos recuadros.</li>
+    <li><b>Buscador</b>: el texto buscado arriba filtra también esta lista.</li>
+    <li><b>Exportar CSV</b>: descarga las órdenes filtradas en un archivo que se abre con Excel (orden, cliente, equipo, serie, TAG, servicio, estado, técnico, prioridad, fechas, plazo, OC y total cotizado).</li>
+    <li>Haga clic en una fila para abrir el detalle de la orden.</li>
+  </ul>
+
+  <div class="bloque">
+  <h2 id="c4-3">4.3 Tablero de órdenes</h2>
+  <p>Muestra las órdenes como tarjetas, agrupadas por etapa. Arriba, en un recuadro naranja, están las órdenes <b>Sin asignar</b>; abajo, en un recuadro azul, las <b>Asignadas</b>, en columnas de color por etapa: Asignadas y diagnóstico (violeta), Cotización (ámbar), En ejecución (azul), Control de calidad (naranja), Entrega (verde azulado) y Cerradas en los últimos 30 días (verde).</p>
+  <figure class="ancho"><img src="img/jefe-tablero.jpg" alt="Tablero"><figcaption>Tablero de órdenes con las columnas de color por etapa.</figcaption></figure>
+  </div>
+  <p>Cada tarjeta muestra el número, la prioridad, el equipo, el cliente, el estado, el técnico y el plazo; las órdenes en ejecución muestran una barra de avance. Haga clic en una tarjeta para abrir la orden.</p>
+
+  <div class="bloque">
+  <h2 id="c4-4">4.4 Crear una orden de trabajo</h2>
+  <p>Use <b>Nueva orden</b> para registrar una solicitud recibida por teléfono o correo.</p>
+  <figure class="medio"><img src="img/jefe-nueva.jpg" alt="Nueva orden"><figcaption>Formulario de nueva orden de trabajo.</figcaption></figure>
+  </div>
+  <ol class="pasos">
+    <li>Seleccione el <b>cliente</b>. La lista de equipos se ajusta a ese cliente.</li>
+    <li>En <b>Servicio</b>, elija el servicio requerido, la prioridad, la fecha requerida y la modalidad (en taller o en terreno).</li>
+    <li>En <b>Equipo</b>, elija un equipo registrado o <b>«+ Registrar un equipo nuevo»</b> y complete sus datos (al menos el tipo).</li>
+    <li>En <b>Detalle</b>, describa la falla o el trabajo. Opcionalmente, agregue la orden de compra y fotos o documentos.</li>
+    <li>Presione <b>Enviar solicitud</b>. La orden queda como <b>Nueva solicitud</b> y el cliente recibe la confirmación.</li>
+  </ol>
+  <p>Cada servicio trae su propia lista de tareas, que el técnico irá marcando durante la ejecución.</p>
+
+  <h2 id="c4-5">4.5 Aceptar y asignar, o rechazar una solicitud</h2>
+  <div class="duo">
+    <div>
+      <p>Las solicitudes nuevas aparecen en <b>Sin asignar</b> y en <b>Requieren su acción</b>. Abra la orden y use el panel <b>Aceptar y asignar</b>:</p>
+      <ol class="pasos">
+        <li>Elija el <b>técnico</b>. La lista muestra su especialidad y cuántas órdenes activas tiene.</li>
+        <li>Ajuste la <b>prioridad</b> si corresponde.</li>
+        <li>Opcionalmente, escriba una <b>instrucción para el técnico</b>. Es interna: el cliente no la ve.</li>
+        <li>Presione <b>Aceptar y asignar</b>. El técnico y el cliente reciben un aviso.</li>
+      </ol>
+      <p>Para no aceptar la solicitud, abra <b>Rechazar solicitud</b>, escriba el motivo (se informa al cliente) y presione <b>Rechazar</b>.</p>
+    </div>
+    <figure><img src="img/jefe-asignar.jpg" alt="Aceptar y asignar"><figcaption>Panel para aceptar y asignar.</figcaption></figure>
+  </div>
+
+  <h2 id="c4-6">4.6 Reasignar el técnico</h2>
+  <p>Mientras la orden esté entre <b>Asignada</b> y <b>Control de calidad</b>, el panel de acción muestra <b>Reasignar técnico</b>. Ábralo, elija otro técnico y presione <b>Reasignar</b>. Ambos técnicos reciben un aviso y el cambio queda en la trazabilidad.</p>
+
+  <h2 id="c4-7">4.7 Preparar y enviar la cotización</h2>
+  <div class="duo">
+    <div>
+      <p>Cuando el técnico envía el diagnóstico, la orden pasa a <b>Cotización en preparación</b>. El panel muestra el diagnóstico y propone una línea de mano de obra y los repuestos estimados por el técnico.</p>
+      <ol class="pasos">
+        <li>Complete cada línea con <b>descripción</b>, <b>cantidad</b> y <b>precio unitario neto</b>. Las líneas vacías se ignoran. El sistema agrega el IVA (19 %).</li>
+        <li>Indique el <b>plazo</b> de ejecución en días, la <b>garantía</b> en meses y la <b>validez</b> de la cotización en días.</li>
+        <li>Agregue <b>condiciones u observaciones</b> si corresponde.</li>
+        <li>Presione <b>Enviar cotización al cliente</b>. La orden pasa a <b>Esperando aprobación</b> y el cliente recibe un aviso y un correo.</li>
+      </ol>
+      <p>Si el cliente <b>rechaza</b> la cotización, la orden vuelve a esta etapa y el panel muestra su comentario. Al reenviarla, el número de cotización lleva el sufijo <code>-R</code>.</p>
+      <p>Desde este panel también puede <b>cancelar la orden</b>, indicando el motivo.</p>
+    </div>
+    <figure><img src="img/jefe-cotizar.jpg" alt="Preparar cotización"><figcaption>Panel para preparar la cotización.</figcaption></figure>
+  </div>
+
+  <h2 id="c4-8">4.8 Registrar una aprobación recibida fuera del sistema</h2>
+  <p>Si el cliente aprueba la cotización por teléfono o correo, abra la orden (en <b>Esperando aprobación</b>), despliegue <b>«Registrar aprobación recibida por correo o teléfono»</b>, indique la orden de compra y presione <b>Registrar aprobación</b>. Desde ese momento corre el plazo comprometido y el técnico puede comenzar.</p>
+
+  <h2 id="c4-9">4.9 Control de calidad</h2>
+  <div class="duo">
+    <div>
+      <p>Cuando el técnico termina, la orden pasa a <b>Control de calidad</b>. El panel muestra una lista de verificación:</p>
+      <ul>
+        <li>Avance registrado al 100 %.</li>
+        <li>Tareas del servicio marcadas.</li>
+        <li>Mediciones finales registradas.</li>
+        <li>Fotos del trabajo.</li>
+        <li>Horas registradas.</li>
+      </ul>
+      <ol class="pasos">
+        <li>Revise el <b>informe técnico</b> con el botón <b>Revisar informe técnico</b>.</li>
+        <li>Si todo está conforme, escriba sus observaciones y presione <b>Aprobar y avisar al cliente</b>. La orden pasa a <b>Lista para entrega</b> y el cliente recibe un aviso y un correo.</li>
+        <li>Si algo debe corregirse, abra <b>Devolver al técnico</b>, describa qué falta y presione <b>Devolver</b>. La orden vuelve a <b>En ejecución</b> con avance 90 %, y la observación queda como nota interna.</li>
+      </ol>
+    </div>
+    <figure><img src="img/jefe-qa.jpg" alt="Control de calidad"><figcaption>Panel de control de calidad.</figcaption></figure>
+  </div>
+
+  <h2 id="c4-10">4.10 Coordinación y registro de la entrega</h2>
+  <div class="duo">
+    <div>
+      <p>En <b>Lista para entrega</b>, el cliente debe coordinar la entrega. Mientras espera, el jefe puede:</p>
+      <ul>
+        <li><b>Reenviar aviso al cliente</b>, como recordatorio.</li>
+        <li>Desplegar <b>«Registrar coordinación acordada por teléfono»</b> y completar la modalidad (despacho o retiro en taller), la fecha, la dirección y el contacto.</li>
+      </ul>
+      <p>Con la entrega coordinada, la orden pasa a <b>Entrega coordinada</b> y aparece el panel <b>Registrar despacho</b> (o retiro):</p>
+      <ol class="pasos">
+        <li>Revise la modalidad, la dirección y la fecha acordadas.</li>
+        <li>Indique el número de <b>guía de despacho</b>, el <b>transportista</b> y la <b>fecha</b>.</li>
+        <li>Presione <b>Registrar entrega</b>. La orden pasa a <b>Entregada</b> y el cliente debe confirmar la recepción.</li>
+      </ol>
+    </div>
+    <figure><img src="img/jefe-despacho.jpg" alt="Registrar despacho"><figcaption>Panel para registrar el despacho.</figcaption></figure>
+  </div>
+
+  <h2 id="c4-11">4.11 Cierre de la orden</h2>
+  <p>La orden se cierra cuando el cliente confirma la recepción y evalúa el servicio (nota de 1 a 5). Si el cliente no lo hace, el jefe puede usar <b>Cerrar sin evaluación del cliente</b> en el panel de la orden entregada. Al cerrar, comienza a correr la <b>garantía</b> indicada en la cotización, y el panel muestra la fecha de término de la garantía y la evaluación recibida.</p>
+
+  <div class="bloque">
+  <h2 id="c4-12">4.12 Informe técnico</h2>
+  <p>El botón <b>Informe técnico</b> de la cabecera de la orden abre un documento listo para imprimir o guardar en PDF (<b>Imprimir o guardar PDF</b>). Incluye la identificación del cliente y del equipo, la falla informada, el diagnóstico, los trabajos realizados, las mediciones iniciales y finales, los repuestos utilizados, el registro fotográfico, el control de calidad, las horas hombre, la garantía y las firmas del técnico y del jefe de operaciones.</p>
+  <figure class="medio"><img src="img/jefe-informe.jpg" alt="Informe técnico"><figcaption>Primera parte del informe técnico de una orden.</figcaption></figure>
+  </div>
+  <p>El jefe y el técnico pueden abrir el informe desde que la orden está <b>En ejecución</b> (mientras no se apruebe el control de calidad, aparece como <b>BORRADOR</b>). El cliente lo ve desde que el equipo está listo para la entrega, sin los datos del control de calidad.</p>
+
+  <h2 id="c4-13">4.13 Trazabilidad, mensajes y notas internas</h2>
+  <ul>
+    <li><b>Trazabilidad</b> (pestaña, solo jefe): registro inalterable de cada acción sobre la orden, con la persona, su perfil y la fecha y hora. Incluye los correos simulados.</li>
+    <li><b>Mensajes</b> (pestaña): conversación de la orden con el cliente y el técnico. Al marcar <b>«Nota interna (el cliente no la ve)»</b>, el mensaje solo lo ven el jefe y el técnico; aparece destacado como nota interna.</li>
+  </ul>
+
+  <h2 id="c4-14">4.14 Equipos</h2>
+  <p>Lista todos los equipos de los clientes, con su serie, TAG, ubicación, número de órdenes y último servicio. Al hacer clic en un equipo se abre su <b>historial</b>: todas sus órdenes, el historial de mediciones y la ficha técnica (tipo, marca, modelo, serie, potencia, tensión, TAG y ubicación). Es útil para ver fallas repetidas y garantías.</p>
+
+  <h2 id="c4-15">4.15 Clientes</h2>
+  <p>Muestra las empresas con acceso al portal: sector, usuarios, equipos, órdenes activas y cerradas, y evaluación promedio. Al hacer clic en un cliente se abre la lista de órdenes filtrada por esa empresa.</p>
+  <p>Con el formulario <b>Agregar cliente</b> se registra una empresa nueva (nombre, RUT, sector, dirección, contacto y correo del contacto). El sistema crea también el usuario del contacto y muestra su <b>contraseña temporal</b>, igual que en la sección siguiente.</p>
+
+  <h2 id="c4-16">4.16 Técnicos</h2>
+  <p>Una tarjeta por técnico con su cargo y especialidad, las órdenes activas, las órdenes en ejecución, las horas registradas en los últimos 30 días, el porcentaje de entregas a tiempo y la lista de sus órdenes activas. Sirve para repartir la carga de trabajo.</p>
+
+  <div class="bloque">
+  <h2 id="c4-17">4.17 Usuarios y accesos</h2>
+  <p>Aquí el jefe crea cuentas y restablece contraseñas. La tabla muestra a cada usuario con su cargo, correo, perfil (y empresa, si es cliente) y el estado de su contraseña: <b>Activa</b> o <b>Contraseña temporal</b>.</p>
+  <figure class="ancho"><img src="img/jefe-usuarios.jpg" alt="Usuarios y accesos"><figcaption>Usuarios y accesos, justo después de restablecer la contraseña de un técnico.</figcaption></figure>
+  </div>
+  <h3>Crear un usuario</h3>
+  <ol class="pasos">
+    <li>En <b>Crear usuario</b>, escriba el nombre completo y el correo (no puede estar en uso).</li>
+    <li>Elija el <b>perfil</b>. Si es técnico, indique la especialidad; si es cliente, elija la empresa (las empresas nuevas se crean en <b>Clientes</b>).</li>
+    <li>Opcionalmente, indique el cargo y presione <b>Crear usuario</b>.</li>
+  </ol>
+  <h3>Restablecer una contraseña</h3>
+  <ol class="pasos">
+    <li>Busque al usuario en la tabla y presione <b>Restablecer</b>. Confirme la acción: la contraseña anterior deja de funcionar.</li>
+  </ol>
+  <div class="nota aviso"><b>Entrega de la contraseña temporal</b>Al crear un usuario o restablecer una contraseña aparece un recuadro con el correo y la <b>contraseña temporal</b>, con el botón <b>Copiar</b>. Se muestra <b>una sola vez</b>: entréguela a la persona por un canal seguro y presione <b>«Listo, ya la entregué»</b>. La persona deberá crear su propia contraseña en su primer ingreso (ver 2.3). Su propia contraseña la cambia en <b>Cambiar contraseña</b>.</div>
+
+  <h2 id="c4-18">4.18 Bitácora del sistema</h2>
+  <p>Reúne todas las acciones registradas en todas las órdenes, de todos los usuarios, de la más reciente a la más antigua. Se puede filtrar escribiendo un número de orden, usuario, cliente o acción, y exportar a CSV con <b>Exportar CSV</b>. Es útil para auditorías (por ejemplo, ISO 9001).</p>
+  <figure class="ancho"><img src="img/jefe-bitacora.jpg" alt="Bitácora"><figcaption>Bitácora del sistema (primeras filas).</figcaption></figure>
+</section>
+
+<!-- ======================================================= 5 -->
+<section class="capitulo">
+  <h1 id="c5">5. Manual del técnico</h1>
+  <p class="intro">El técnico ve solo las órdenes que tiene asignadas. Registra la recepción, el diagnóstico y todo el trabajo que hace, y envía el trabajo a control de calidad. Su menú tiene <b>Mis trabajos</b>, <b>Todas mis órdenes</b> e <b>Historial de equipos</b>.</p>
+
+  <div class="bloque">
+  <h2 id="c5-1">5.1 Mis trabajos</h2>
+  <p>Es la página de inicio del técnico.</p>
+  <figure class="ancho"><img src="img/tec-inicio.jpg" alt="Mis trabajos"><figcaption>Página de inicio del técnico.</figcaption></figure>
+  </div>
+  <ul>
+    <li><b>Indicadores</b>: órdenes asignadas activas, órdenes que requieren su acción, órdenes en ejecución, órdenes por vencer o vencidas, y horas registradas en los últimos 7 días.</li>
+    <li><b>Requieren su acción</b>: órdenes donde usted debe hacer algo (recibir el equipo, diagnosticar, ejecutar).</li>
+    <li><b>Esperando a otros</b>: sus órdenes que dependen de operaciones o del cliente.</li>
+  </ul>
+  <p>Al asignarle una orden recibe un aviso en la campana. En <b>Todas mis órdenes</b> encontrará también sus órdenes ya cerradas, con filtros y exportación a CSV.</p>
+
+  <h2 id="c5-2">5.2 Recepción del equipo o inicio en terreno</h2>
+  <div class="duo">
+    <div>
+      <p>En una orden <b>Asignada</b>, el panel de acción pide registrar la recepción (o, si el trabajo es en terreno, el inicio de la visita):</p>
+      <ol class="pasos">
+        <li>Marque la confirmación: <b>«Confirmo que el equipo llegó al taller»</b> o <b>«Confirmo que realicé la visita»</b>.</li>
+        <li>Describa el <b>estado del equipo al llegar</b>: golpes, piezas faltantes, si la placa es legible, etc.</li>
+        <li>Presione <b>Iniciar diagnóstico</b>. La orden pasa a <b>En diagnóstico</b>; el jefe y el cliente reciben un aviso.</li>
+      </ol>
+      <p>Lea también los <b>Mensajes</b> de la orden: allí aparece la instrucción del jefe, si la dejó.</p>
+    </div>
+    <figure><img src="img/tec-recepcion.jpg" alt="Recepción"><figcaption>Panel de inicio del trabajo en terreno.</figcaption></figure>
+  </div>
+
+  <h2 id="c5-3">5.3 Diagnóstico</h2>
+  <div class="duo">
+    <div>
+      <p>Antes de enviar el diagnóstico, registre en la pestaña <b>Trabajo técnico</b> (ver 5.5):</p>
+      <ul>
+        <li>las <b>mediciones iniciales</b> (etapa «Inicial»), y</li>
+        <li>los <b>repuestos estimados</b>: en esta etapa se guardan como «Estimado (diagnóstico)» y el jefe los usa para cotizar.</li>
+      </ul>
+      <p>Luego, en el panel <b>Diagnóstico</b>:</p>
+      <ol class="pasos">
+        <li>Describa el <b>diagnóstico</b> (obligatorio).</li>
+        <li>Indique la <b>causa probable</b> y el <b>trabajo recomendado</b>.</li>
+        <li>Registre las <b>horas de diagnóstico</b>.</li>
+        <li>Presione <b>Enviar diagnóstico a operaciones</b>. La orden pasa a <b>Cotización en preparación</b>.</li>
+      </ol>
+    </div>
+    <figure><img src="img/tec-diagnostico.jpg" alt="Diagnóstico"><figcaption>Panel de diagnóstico.</figcaption></figure>
+  </div>
+
+  <h2 id="c5-4">5.4 Cotización y aprobación</h2>
+  <p>El técnico no prepara la cotización: la gestiona el jefe de operaciones. En la pestaña <b>Cotización</b> el técnico ve si está pendiente, aprobada o rechazada. Cuando el cliente la aprueba, recibe el aviso <b>«Cotización aprobada: comenzar trabajo»</b> y la orden pasa a <b>En ejecución</b>, con su plazo comprometido.</p>
+
+  <div class="bloque">
+  <h2 id="c5-5">5.5 Registro del trabajo técnico</h2>
+  <p>La pestaña <b>Trabajo técnico</b> reúne todo lo que se registra durante el diagnóstico y la ejecución.</p>
+  <figure class="medio"><img src="img/tec-trabajo.jpg" alt="Trabajo técnico"><figcaption>Pestaña Trabajo técnico: tareas del servicio y mediciones.</figcaption></figure>
+  </div>
+  <table>
+    <tr><th style="width:24%">Sección</th><th>Cómo se usa</th></tr>
+    <tr><td>Tareas del servicio</td><td>Lista de tareas propia del servicio. Durante la ejecución, marque cada tarea al terminarla; cada marca queda registrada.</td></tr>
+    <tr><td>Mediciones</td><td>Escriba el parámetro (la lista sugiere los más usados: resistencia de aislación, vibración global, temperatura, etc.), el valor, la unidad y la etapa (<b>Inicial</b> en el diagnóstico, <b>Final</b> al terminar) y presione <b>Agregar</b>.</td></tr>
+    <tr><td>Repuestos y materiales</td><td>Escriba el repuesto y la cantidad y presione <b>Agregar</b>. En diagnóstico se guarda como estimado; en ejecución, como utilizado.</td></tr>
+    <tr><td>Horas hombre</td><td>Registre las horas trabajadas y la actividad, y presione <b>Registrar</b>.</td></tr>
+    <tr><td>Fotos</td><td>Presione <b>Elegir archivos</b> (en el celular abre la cámara), seleccione una o más fotos y presione <b>Subir fotos</b>. Se guardan reducidas.</td></tr>
+    <tr><td>Registro de avance</td><td>Historial de los avances informados, con porcentaje, nota y fecha.</td></tr>
+  </table>
+
+  <h2 id="c5-6">5.6 Avance y envío a control de calidad</h2>
+  <div class="duo">
+    <div>
+      <p>Con la orden <b>En ejecución</b>, el panel <b>Ejecución del trabajo</b> muestra el avance y las tareas completadas.</p>
+      <h3>Registrar avance</h3>
+      <ol class="pasos">
+        <li>Mueva la barra <b>Nuevo avance</b> hasta el porcentaje logrado (de 5 en 5 %).</li>
+        <li>Escriba una <b>nota</b> sobre lo que se hizo.</li>
+        <li>Presione <b>Registrar avance</b>. El jefe lo ve en el tablero; el cliente no ve el avance.</li>
+      </ol>
+      <h3>Enviar a control de calidad</h3>
+      <ol class="pasos">
+        <li>Registre un avance de <b>100 %</b>, las mediciones finales, los repuestos utilizados, las horas y las fotos.</li>
+        <li>Si quedan tareas sin marcar porque no aplican a este equipo, marque la confirmación correspondiente.</li>
+        <li>Escriba un <b>comentario final</b> y presione <b>Enviar a control de calidad</b>.</li>
+      </ol>
+    </div>
+    <figure><img src="img/tec-ejecucion.jpg" alt="Ejecución"><figcaption>Panel de ejecución del trabajo.</figcaption></figure>
+  </div>
+
+  <h2 id="c5-7">5.7 Trabajo devuelto por control de calidad</h2>
+  <p>Si el jefe devuelve el trabajo, la orden vuelve a <b>En ejecución</b> con avance 90 % y recibe el aviso <b>«Control de calidad con observaciones»</b>. El panel de ejecución muestra en rojo la <b>observación de calidad</b>. Corrija lo indicado, registre el avance de 100 % y vuelva a enviar a control de calidad.</p>
+
+  <h2 id="c5-8">5.8 Mensajes y notas internas</h2>
+  <p>En la pestaña <b>Mensajes</b> puede escribir al jefe y al cliente. Marque <b>«Nota interna (el cliente no la ve)»</b> para observaciones técnicas que solo deben ver usted y operaciones (por ejemplo, un resultado de prueba que debe revisarse antes de entregar).</p>
+
+  <h2 id="c5-9">5.9 Historial de equipos e informe técnico</h2>
+  <p>En <b>Historial de equipos</b> puede consultar cualquier equipo: sus órdenes anteriores, sus mediciones y su ficha técnica. Es útil para comparar mediciones con intervenciones anteriores. Desde que la orden está en ejecución, el botón <b>Informe técnico</b> muestra el informe en borrador; revíselo antes de enviar a control de calidad.</p>
+</section>
+
+<!-- ======================================================= 6 -->
+<section class="capitulo">
+  <h1 id="c6">6. Manual del cliente</h1>
+  <p class="intro">El cliente ve las órdenes de su empresa. Crea solicitudes, aprueba cotizaciones, coordina la entrega y evalúa el servicio. Su menú tiene <b>Inicio</b>, <b>Mis solicitudes</b>, <b>Nueva solicitud</b> y <b>Mis equipos</b>.</p>
+
+  <div class="bloque">
+  <h2 id="c6-1">6.1 Inicio</h2>
+  <figure class="ancho"><img src="img/cli-inicio.jpg" alt="Inicio del cliente"><figcaption>Página de inicio del cliente.</figcaption></figure>
+  </div>
+  <ul>
+    <li><b>Indicadores</b>: trabajos en curso, cotizaciones por aprobar, entregas por coordinar y trabajos cerrados.</li>
+    <li><b>Requieren su respuesta</b>: aparece cuando hay algo que usted debe hacer (aprobar una cotización, coordinar una entrega, confirmar una recepción).</li>
+    <li><b>Sus trabajos en curso</b>: todas sus órdenes activas. <b>Ver historial completo</b> lleva a <b>Mis solicitudes</b>, donde también están las cerradas.</li>
+  </ul>
+
+  <div class="bloque">
+  <h2 id="c6-2">6.2 Crear una solicitud de trabajo</h2>
+  <figure class="medio"><img src="img/cli-nueva.jpg" alt="Nueva solicitud"><figcaption>Formulario de nueva solicitud, registrando un equipo nuevo.</figcaption></figure>
+  </div>
+  <ol class="pasos">
+    <li>En el menú, haga clic en <b>Nueva solicitud</b>.</li>
+    <li>En <b>Servicio</b>, elija el servicio requerido, la prioridad (use <b>Crítica</b> solo si el equipo está detenido sin respaldo), la fecha en que lo necesita y la modalidad: <b>En taller Serteacom</b> o <b>En terreno</b>.</li>
+    <li>En <b>Equipo</b>, elija uno de sus equipos. Si no está en la lista, elija <b>«+ Registrar un equipo nuevo»</b> y complete el tipo, marca, modelo, serie, potencia, tensión, TAG y ubicación.</li>
+    <li>En <b>Detalle</b>, describa la falla: síntomas, desde cuándo y si hubo algún evento (inundación, sobrecarga). Si ya tiene orden de compra, indíquela. Adjunte fotos del equipo y de su placa.</li>
+    <li>Presione <b>Enviar solicitud</b>. Recibirá la confirmación con el número de la orden.</li>
+  </ol>
+  <div class="nota"><b>Consejo</b>Mientras más datos del equipo entregue (sobre todo la placa y el TAG), más rápido se podrá diagnosticar y cotizar.</div>
+
+  <div class="bloque">
+  <h2 id="c6-3">6.3 Etapas de su solicitud</h2>
+  <p>El cliente ve el avance de su orden en 7 etapas. Las etapas internas de Serteacom se agrupan, de modo que el cliente no ve el avance porcentual ni el control de calidad.</p>
+  <figure class="ancho"><img src="img/cli-detalle.jpg" alt="Detalle visto por el cliente"><figcaption>Cabecera de una orden vista por el cliente, con sus 7 etapas.</figcaption></figure>
+  </div>
+  <table>
+    <tr><th style="width:6%">N°</th><th style="width:28%">Etapa</th><th>Qué está pasando</th><th style="width:22%">¿Debe hacer algo?</th></tr>
+    <tr><td>1</td><td>Solicitud</td><td>Serteacom revisa su solicitud y asigna un técnico.</td><td>No (puede cancelarla)</td></tr>
+    <tr><td>2</td><td>Diagnóstico y cotización</td><td>El técnico diagnostica el equipo y se prepara la cotización.</td><td>No</td></tr>
+    <tr><td>3</td><td>Aprobación</td><td>La cotización está lista.</td><td>Sí: aprobar o rechazar</td></tr>
+    <tr><td>4</td><td>Ejecución</td><td>Su equipo está en reparación.</td><td>No</td></tr>
+    <tr><td>5</td><td>Coordinación</td><td>El trabajo está terminado y se coordina la entrega.</td><td>Sí: coordinar la entrega</td></tr>
+    <tr><td>6</td><td>Entrega</td><td>El equipo fue entregado o despachado.</td><td>Sí: confirmar recepción</td></tr>
+    <tr><td>7</td><td>Cierre</td><td>Trabajo cerrado; la garantía está vigente.</td><td>No</td></tr>
+  </table>
+  <p>En el detalle de la orden verá las pestañas <b>Resumen y diagnóstico</b>, <b>Cotización</b>, <b>Entrega</b> y <b>Mensajes</b>. El diagnóstico aparece cuando recibe la cotización. En <b>Mis solicitudes</b> puede filtrar sus órdenes por estas mismas etapas.</p>
+
+  <h2 id="c6-4">6.4 Cancelar una solicitud</h2>
+  <p>Mientras la solicitud esté en la etapa <b>Solicitud</b> y aún no sea aceptada, el panel de la orden muestra el botón <b>Cancelar solicitud</b>. Después de aceptada, pida la cancelación por <b>Mensajes</b>.</p>
+
+  <h2 id="c6-5">6.5 Aprobar o rechazar la cotización</h2>
+  <div class="duo">
+    <div>
+      <p>Cuando la cotización está lista, recibe un aviso y un correo, y la orden aparece en <b>Requieren su respuesta</b>. Revise el detalle en la pestaña <b>Cotización</b>: ítems, neto, IVA, total, plazo, garantía, validez y condiciones.</p>
+      <h3>Aprobar</h3>
+      <ol class="pasos">
+        <li>Indique el <b>número de orden de compra</b> y, si quiere, un comentario.</li>
+        <li>Presione <b>Aprobar cotización</b>. El trabajo comienza y se fija el <b>plazo comprometido</b>.</li>
+      </ol>
+      <h3>Rechazar o pedir cambios</h3>
+      <ol class="pasos">
+        <li>Despliegue <b>Rechazar o pedir cambios</b>.</li>
+        <li>Escriba qué se debe cambiar y presione <b>Enviar respuesta</b>. Serteacom preparará una cotización revisada.</li>
+      </ol>
+    </div>
+    <figure><img src="img/cli-aprobar.jpg" alt="Aprobar cotización"><figcaption>Panel para responder la cotización.</figcaption></figure>
+  </div>
+
+  <h2 id="c6-6">6.6 Seguimiento durante la ejecución</h2>
+  <p>En la etapa <b>Ejecución</b>, el panel indica que su equipo está en reparación y quién es el técnico responsable. La cabecera muestra el plazo comprometido con su indicador de color (ver 3.3). Recibirá un aviso cuando el equipo esté listo para coordinar la entrega.</p>
+
+  <div class="bloque">
+  <h2 id="c6-7">6.7 Mensajes</h2>
+  <p>En la pestaña <b>Mensajes</b> puede escribir a operaciones y al técnico asignado, por ejemplo para pedir una fecha o enviar información adicional. Lo verán ambos, y la conversación queda guardada en la orden.</p>
+  <figure class="medio"><img src="img/cli-mensajes.jpg" alt="Mensajes"><figcaption>Pestaña Mensajes de una orden.</figcaption></figure>
+  </div>
+
+  <h2 id="c6-8">6.8 Coordinar la entrega</h2>
+  <div class="duo">
+    <div>
+      <p>Cuando su equipo está listo, recibe un aviso y la orden pasa a la etapa <b>Coordinación</b>. En el panel <b>Su equipo está listo</b>:</p>
+      <ol class="pasos">
+        <li>Elija la modalidad: <b>Despacho</b> (Serteacom lo lleva) o <b>Retiro en taller</b>.</li>
+        <li>Indique la <b>fecha</b>.</li>
+        <li>Revise la <b>dirección de despacho</b> y el <b>contacto que recibe</b>.</li>
+        <li>Presione <b>Confirmar entrega</b>. Operaciones recibe el aviso y registra el despacho.</li>
+      </ol>
+      <p>Desde esta etapa puede descargar el <b>informe técnico</b> desde la cabecera de la orden.</p>
+    </div>
+    <figure><img src="img/cli-coordinar.jpg" alt="Coordinar entrega"><figcaption>Panel para coordinar la entrega.</figcaption></figure>
+  </div>
+
+  <h2 id="c6-9">6.9 Confirmar la recepción y evaluar el servicio</h2>
+  <div class="duo">
+    <div>
+      <p>Al recibir el equipo, la orden pasa a la etapa <b>Entrega</b>. En el panel <b>Confirme la recepción</b>:</p>
+      <ol class="pasos">
+        <li>Evalúe el servicio con una nota de <b>1 a 5</b>.</li>
+        <li>Si quiere, deje un <b>comentario</b>.</li>
+        <li>Presione <b>Confirmar recepción conforme</b>. La orden se cierra y comienza la <b>garantía</b>.</li>
+      </ol>
+      <p>Con la orden cerrada, el panel muestra la fecha de término de la garantía y el botón <b>Solicitar un nuevo trabajo</b>.</p>
+    </div>
+    <figure><img src="img/cli-recepcion.jpg" alt="Confirmar recepción"><figcaption>Panel para confirmar la recepción.</figcaption></figure>
+  </div>
+
+  <h2 id="c6-10">6.10 Mis equipos</h2>
+  <p>Lista los equipos de su empresa con su número de serie, TAG, ubicación, órdenes y último servicio. Al hacer clic en un equipo verá todas sus órdenes, las mediciones finales registradas en cada servicio y su ficha técnica. Es útil para revisar garantías y el historial de fallas de cada activo.</p>
+</section>
+
+<!-- ======================================================= 7 -->
+<section class="capitulo">
+  <h1 id="c7">7. Preguntas frecuentes</h1>
+  <h3>¿Dónde se guardan los datos de la maqueta?</h3>
+  <p>En el navegador del equipo donde se usa (almacenamiento local). Otro computador u otro navegador no verá los mismos datos. Si se borran los datos de navegación, la maqueta vuelve a su estado inicial.</p>
+  <h3>¿Se envían correos?</h3>
+  <p>No. Los correos se simulan: quedan registrados en la trazabilidad de la orden con su destinatario y asunto, pero no se envían.</p>
+  <h3>No veo una orden que debería ver.</h3>
+  <p>Revise su perfil: el técnico solo ve las órdenes asignadas a él y el cliente solo las de su empresa. Revise también los filtros de la lista y el buscador (<b>Limpiar filtros</b>).</p>
+  <h3>No aparece el formulario para hacer una acción.</h3>
+  <p>El panel de acción solo aparece para quien es responsable de la etapa actual. Si dice <b>«En espera»</b>, indica qué falta y quién debe hacerlo.</p>
+  <h3>El técnico no puede enviar a control de calidad.</h3>
+  <p>Debe registrar un avance de 100 % y marcar todas las tareas, o confirmar que las tareas sin marcar no aplican a ese equipo.</p>
+  <h3>¿Cómo pruebo el flujo completo?</h3>
+  <ol class="pasos">
+    <li>Como cliente (Andrea Soto), cree una solicitud.</li>
+    <li>Como jefe (Patricio Rojas), asígnela a un técnico.</li>
+    <li>Como ese técnico, registre la recepción, mediciones, un repuesto y el diagnóstico.</li>
+    <li>Como jefe, prepare y envíe la cotización. Como cliente, apruébela.</li>
+    <li>Como técnico, marque las tareas, suba una foto, registre 100 % y envíe a control de calidad.</li>
+    <li>Como jefe, apruebe el control de calidad. Como cliente, coordine la entrega.</li>
+    <li>Como jefe, registre el despacho. Como cliente, confirme la recepción y evalúe.</li>
+    <li>Como jefe, revise la pestaña <b>Trazabilidad</b>, el informe técnico y la <b>Bitácora</b>.</li>
+  </ol>
+
+  <h2 id="c7-1">Anexo: quién actúa en cada etapa</h2>
+  <table>
+    <tr><th style="width:26%">Estado</th><th style="width:25%">Jefe de operaciones</th><th style="width:25%">Técnico</th><th>Cliente</th></tr>
+    <tr><td>Nueva solicitud</td><td>Asigna o rechaza</td><td>—</td><td>Puede cancelar</td></tr>
+    <tr><td>Asignada</td><td>Puede reasignar</td><td>Registra la recepción</td><td>Espera</td></tr>
+    <tr><td>En diagnóstico</td><td>Puede reasignar</td><td>Mide y diagnostica</td><td>Espera</td></tr>
+    <tr><td>Cotización en preparación</td><td>Prepara y envía la cotización</td><td>Espera</td><td>Espera</td></tr>
+    <tr><td>Esperando aprobación</td><td>Puede registrar la aprobación</td><td>Espera</td><td>Aprueba o rechaza</td></tr>
+    <tr><td>En ejecución</td><td>Sigue el avance</td><td>Ejecuta y registra</td><td>Espera</td></tr>
+    <tr><td>Control de calidad</td><td>Aprueba o devuelve</td><td>Espera</td><td>Espera (ve «Ejecución»)</td></tr>
+    <tr><td>Lista para entrega</td><td>Puede reenviar aviso o registrar la coordinación</td><td>—</td><td>Coordina la entrega</td></tr>
+    <tr><td>Entrega coordinada</td><td>Registra el despacho</td><td>—</td><td>Espera</td></tr>
+    <tr><td>Entregada</td><td>Puede cerrar sin evaluación</td><td>—</td><td>Confirma y evalúa</td></tr>
+    <tr><td>Cerrada</td><td>—</td><td>—</td><td>Garantía vigente</td></tr>
+  </table>
+</section>
+
+<script src="paginas.js"></script>
+<script>
+// Índice generado a partir de los títulos; los números de página los calcula generar.py
+(function () {
+  var pag = window.PAGINAS || {};
+  var html = '<ol>', abierto = false;
+  document.querySelectorAll('h1[id^=c], h2[id^=c]').forEach(function (h) {
+    var item = '<a href="#' + h.id + '"><span class="t">' + h.textContent + '</span><span class="r"></span><span class="p">' + (pag[h.id] || '') + '</span></a>';
+    if (h.tagName === 'H1') { html += (abierto ? '</ol></li>' : '') + '<li>' + item + '<ol>'; abierto = true; }
+    else html += '<li>' + item + '</li>';
+  });
+  document.getElementById('indice').innerHTML = html + (abierto ? '</ol></li>' : '') + '</ol>';
+})();
+</script>
+</body>
+</html>

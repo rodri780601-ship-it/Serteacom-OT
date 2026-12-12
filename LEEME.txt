@@ -8,6 +8,11 @@ o cliente) y abajo aparecen los usuarios de ese perfil. Elige tu usuario (se com
 ingresa tu contraseña. Con «Cerrar sesión» (arriba a la derecha) puedes entrar
 con otro perfil y ver la misma orden desde el punto de vista de cada uno.
 
+MANUAL DE USO
+El manual detallado para cada perfil está en manual/Manual_de_uso_Serteacom_OT.pdf y se puede abrir
+desde el enlace «Manual de uso (PDF)» de la página de ingreso. Para regenerarlo (capturas y PDF) se
+usa: python manual/herramientas/generar.py  (requiere Microsoft Edge, Pillow y pypdf).
+
 CREDENCIALES DE DEMOSTRACIÓN (correo de cada usuario + contraseña de su perfil)
 - Jefe de operaciones: operaciones@serteacom.cl · Operaciones2026
 - Técnicos: lcontreras@ / mfuentes@ / jvidal@serteacom.cl · Tecnico2026
