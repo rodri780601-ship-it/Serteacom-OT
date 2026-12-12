@@ -662,7 +662,7 @@
     // marcar notificaciones de esta OT como leídas
     DB.notifs.forEach(function (n) { if (n.to === ME.id && n.otId === id) n.leida = true; }); save();
     var e = eq(o.equipoId), c = cli(o.clienteId);
-    var tabs = [['resumen', 'Resumen']].concat(isCli() ? [] : [['trabajo', 'Trabajo técnico']], [['cotizacion', 'Cotización'], ['entrega', isCli() ? 'Entrega' : 'Calidad y entrega'], ['mensajes', 'Mensajes (' + o.mensajes.filter(function (m) { return ME.rol !== 'cliente' || !m.interno; }).length + ')'], ['historial', 'Trazabilidad']]);
+    var tabs = [['resumen', 'Resumen y diagnóstico']].concat(isCli() ? [] : [['trabajo', 'Trabajo técnico']], [['cotizacion', 'Cotización'], ['entrega', isCli() ? 'Entrega' : 'Calidad y entrega'], ['mensajes', 'Mensajes (' + o.mensajes.filter(function (m) { return ME.rol !== 'cliente' || !m.interno; }).length + ')'], ['historial', 'Trazabilidad']]);
     var tab = UI.tab[id] || 'resumen';
     if (isCli() && tab === 'trabajo') tab = 'resumen';
     var report = (ME.rol !== 'cliente' && stIdx(o) >= 5) || stIdx(o) >= 7;
@@ -767,7 +767,7 @@
     var showDiag = o.diagnostico && (ME.rol !== 'cliente' || stIdx(o) >= 4);
     return '<div class="stack"><section><h3 style="margin-bottom:10px">Solicitud</h3><dl class="kv"><dt>Falla o trabajo</dt><dd>' + esc(o.falla) + '</dd><dt>Fecha requerida</dt><dd>' + fmtD(o.fechaRequerida) + '</dd><dt>Orden de compra</dt><dd>' + esc(o.ocCliente || '—') + '</dd><dt>Adjuntos</dt><dd>' + (o.adjuntos.length ? o.adjuntos.map(esc).join(', ') : '—') + '</dd></dl></section>' +
       '<section><h3 style="margin-bottom:10px">Equipo</h3><dl class="kv"><dt>Equipo</dt><dd>' + eqName(e) + '</dd><dt>Serie</dt><dd>' + esc(e.serie || '—') + '</dd><dt>Potencia / tensión</dt><dd>' + esc((e.potencia || '—') + ' / ' + (e.tension || '—')) + '</dd><dt>TAG / ubicación</dt><dd>' + esc((e.tag || '—') + ' · ' + (e.ubicacion || '—')) + '</dd><dt>Historial</dt><dd><a href="#/equipo/' + e.id + '">Ver ' + DB.ots.filter(function (x) { return x.equipoId === e.id; }).length + ' orden(es) de este equipo →</a></dd></dl></section>' +
-      (showDiag ? '<section><h3 style="margin-bottom:10px">Diagnóstico</h3><dl class="kv"><dt>Diagnóstico</dt><dd>' + esc(o.diagnostico.texto) + '</dd><dt>Causa probable</dt><dd>' + esc(o.diagnostico.causa || '—') + '</dd><dt>Recomendación</dt><dd>' + esc(o.diagnostico.recomendacion || '—') + '</dd><dt>Registrado por</dt><dd>' + esc(user(o.diagnostico.user).nombre) + ' · ' + fmtDT(o.diagnostico.fecha) + '</dd></dl></section>' : '') +
+      (showDiag ? '<section><h3 style="margin-bottom:10px">Diagnóstico</h3><dl class="kv"><dt>Diagnóstico</dt><dd>' + esc(o.diagnostico.texto) + '</dd><dt>Causa probable</dt><dd>' + esc(o.diagnostico.causa || '—') + '</dd><dt>Recomendación</dt><dd>' + esc(o.diagnostico.recomendacion || '—') + '</dd><dt>Registrado por</dt><dd>' + esc(user(o.diagnostico.user).nombre) + ' · ' + fmtDT(o.diagnostico.fecha) + '</dd></dl></section>' : '<section><h3 style="margin-bottom:10px">Diagnóstico</h3><p class="muted small">' + (isCli() ? 'El diagnóstico estará disponible cuando reciba la cotización.' : 'Pendiente: el técnico aún no registra el diagnóstico.') + '</p></section>') +
       (stIdx(o) >= 5 && !isCli() ? '<section><h3 style="margin-bottom:10px">Avance</h3><div class="progress" style="margin-bottom:10px"><span style="width:' + o.avance + '%"></span></div>' + avancesList(o) + '</section>' : '') + '</div>';
   }
   function avancesList(o) {
