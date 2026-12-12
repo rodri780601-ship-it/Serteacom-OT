@@ -3,8 +3,26 @@ SERTEACOM OT — Sistema de trazabilidad de trabajos (maqueta funcional)
 CÓMO USARLO
 Descomprime la carpeta y abre index.html con doble clic en el navegador (Chrome, Edge o Firefox).
 No necesita servidor ni internet (sin internet se usa la tipografía del sistema).
-Elige un usuario de demostración. Con «Cambiar» (arriba a la derecha) puedes pasar a otro perfil
-y ver la misma orden desde el punto de vista del cliente, del jefe de operaciones o del técnico.
+Al abrir aparece la página de inicio de sesión: selecciona tu perfil (jefe de operaciones, técnico
+o cliente) e ingresa tu correo y contraseña. Con «Cerrar sesión» (arriba a la derecha) puedes entrar
+con otro perfil y ver la misma orden desde el punto de vista de cada uno.
+
+CREDENCIALES DE DEMOSTRACIÓN (correo de cada usuario + contraseña de su perfil)
+- Jefe de operaciones: operaciones@serteacom.cl · Operaciones2026
+- Técnicos: lcontreras@ / mfuentes@ / jvidal@serteacom.cl · Tecnico2026
+- Clientes: andrea.soto@pehuen.example, faraya@cerroalto.example, cherrera@lircay.example · Cliente2026
+En la página de inicio, «Credenciales de demostración» completa el formulario con un clic.
+Las contraseñas se guardan cifradas (SHA-256), nunca en texto plano. Tras 5 intentos fallidos
+el ingreso se bloquea 30 segundos.
+
+USUARIOS Y CONTRASEÑAS
+- El jefe de operaciones administra las cuentas en «Usuarios y accesos»: crea usuarios (jefe, técnico
+  o cliente) y restablece contraseñas olvidadas.
+- Al crear un usuario o restablecer su contraseña, el sistema genera una contraseña temporal que se
+  muestra una sola vez para que el jefe se la entregue a la persona.
+- Con la contraseña temporal, la persona debe crear su propia contraseña (mínimo 8 caracteres, con
+  letras y números) antes de entrar al sistema.
+- Cualquier usuario puede cambiar su contraseña desde «Cambiar contraseña» en el menú.
 
 PERFILES
 - Jefe de operaciones (administrador): panel con indicadores, tablero por etapas, todas las órdenes,

@@ -37,9 +37,55 @@
   function prio(p) { return '<span class="prio prio-' + p + '">' + { normal: 'Normal', alta: 'Alta', critica: 'Crítica' }[p] + '</span>'; }
   function eqName(e) { return esc(e.tipo + ' ' + e.marca + ' ' + e.modelo); }
 
+  // ------------------------------------------------------------ credenciales
+  // SHA-256 síncrono (las contraseñas nunca se guardan en texto plano)
+  function sha256(str) {
+    var K = [], H = [], i, j, isP = function (n) { for (var f = 2; f * f <= n; f++) if (n % f === 0) return false; return true; };
+    for (i = 2, j = 0; j < 64; i++) if (isP(i)) { if (j < 8) H[j] = (Math.pow(i, 1 / 2) * 4294967296) | 0; K[j++] = (Math.pow(i, 1 / 3) * 4294967296) | 0; }
+    var b = unescape(encodeURIComponent(str)), l = b.length * 8, w = [];
+    for (i = 0; i < b.length; i++) w[i >> 2] |= b.charCodeAt(i) << (24 - (i % 4) * 8);
+    w[l >> 5] |= 0x80 << (24 - l % 32); w[((l + 64 >> 9) << 4) + 15] = l;
+    function r(x, n) { return (x >>> n) | (x << (32 - n)); }
+    for (j = 0; j < w.length; j += 16) {
+      var a = H.slice(0), W = [];
+      for (i = 0; i < 64; i++) {
+        if (i < 16) W[i] = w[j + i] | 0;
+        else W[i] = (r(W[i - 2], 17) ^ r(W[i - 2], 19) ^ (W[i - 2] >>> 10)) + W[i - 7] + (r(W[i - 15], 7) ^ r(W[i - 15], 18) ^ (W[i - 15] >>> 3)) + W[i - 16] | 0;
+        var t1 = a[7] + (r(a[4], 6) ^ r(a[4], 11) ^ r(a[4], 25)) + ((a[4] & a[5]) ^ (~a[4] & a[6])) + K[i] + W[i] | 0;
+        var t2 = (r(a[0], 2) ^ r(a[0], 13) ^ r(a[0], 22)) + ((a[0] & a[1]) ^ (a[0] & a[2]) ^ (a[1] & a[2])) | 0;
+        a = [t1 + t2 | 0].concat(a.slice(0, 7)); a[4] = a[4] + t1 | 0;
+      }
+      for (i = 0; i < 8; i++) H[i] = H[i] + a[i] | 0;
+    }
+    return H.map(function (h) { return ('00000000' + (h >>> 0).toString(16)).slice(-8); }).join('');
+  }
+  function passHash(u, pass) { return sha256('serteacom-ot:' + u.id + ':' + pass); }
+  // Contraseñas iniciales de la maqueta, por perfil
+  var DEMO_PASS = { jefe: 'Operaciones2026', tecnico: 'Tecnico2026', cliente: 'Cliente2026' };
+  var LOGIN = { fails: 0, until: 0 };
+  // Contraseña temporal legible (sin caracteres ambiguos como 0/O o 1/l)
+  function tempPass() {
+    var abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', r = new Uint32Array(10), out = '';
+    (window.crypto || window.msCrypto).getRandomValues(r);
+    for (var i = 0; i < r.length; i++) out += abc[r[i] % abc.length];
+    return out.slice(0, 5) + '-' + out.slice(5);
+  }
+  // Asigna una contraseña temporal: el usuario deberá cambiarla al ingresar
+  function setTemp(u, motivo) {
+    var p = tempPass();
+    u.clave = passHash(u, p); u.cambiarClave = true; u.claveFecha = nowISO();
+    UI.temp = { uid: u.id, pass: p, motivo: motivo };
+    return p;
+  }
+  function validEmail(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e); }
+  function emailInUse(e) { e = e.toLowerCase(); return DB.users.some(function (u) { return String(u.email).toLowerCase() === e; }); }
+
   function load() {
     try { var r = localStorage.getItem(KEY); if (r) DB = JSON.parse(r); } catch (e) { DB = null; }
     if (!DB || DB.v !== 1) { DB = C.seed(); save(); }
+    var mig = false;
+    DB.users.forEach(function (u) { if (!u.clave) { u.clave = passHash(u, DEMO_PASS[u.rol]); mig = true; } });
+    if (mig) save();
     var uid = null; try { uid = localStorage.getItem(UKEY); } catch (e) {}
     ME = uid ? byId(DB.users, uid) : null;
   }
@@ -292,10 +338,36 @@
     },
     cliente: function (o, f) {
       if (!f.nombre || !f.email) return 'Complete nombre de la empresa y correo del contacto.';
+      if (!validEmail(f.email)) return 'Indique un correo válido para el contacto.';
+      if (emailInUse(f.email)) return 'Indique otro correo: ya existe un usuario con ese correo.';
       var id = 'c' + Date.now();
       DB.clientes.push({ id: id, nombre: f.nombre, rut: f.rut || '', sector: f.sector, direccion: f.direccion || '', contacto: f.contacto || '' });
-      DB.users.push({ id: 'k' + Date.now(), nombre: f.contacto || 'Contacto', rol: 'cliente', clienteId: id, cargo: 'Contacto', email: f.email });
+      var nu = { id: 'k' + Date.now(), nombre: f.contacto || 'Contacto', rol: 'cliente', clienteId: id, cargo: 'Contacto', email: f.email, creadoPor: ME.id, creado: nowISO() };
+      DB.users.push(nu); setTemp(nu, 'creado');
       return 'Cliente creado con su usuario de acceso.';
+    },
+    usuario: function (o, f) {
+      if (!f.nombre || !f.email || !f.rol) return 'Complete nombre, correo y perfil.';
+      if (!validEmail(f.email)) return 'Indique un correo válido.';
+      if (emailInUse(f.email)) return 'Indique otro correo: ya existe un usuario con ese correo.';
+      if (f.rol === 'cliente' && !f.clienteId) return 'Seleccione la empresa del cliente.';
+      var pre = { jefe: 'u', tecnico: 't', cliente: 'k' }[f.rol];
+      var nu = { id: pre + Date.now(), nombre: f.nombre, rol: f.rol, cargo: f.cargo || (f.rol === 'cliente' ? 'Contacto' : rolName(f.rol)), email: f.email, creadoPor: ME.id, creado: nowISO() };
+      if (f.rol === 'tecnico') nu.esp = f.esp || 'General';
+      if (f.rol === 'cliente') nu.clienteId = f.clienteId;
+      DB.users.push(nu); setTemp(nu, 'creado');
+      return 'Usuario creado.';
+    },
+    clave: function (o, f) {
+      var forced = !!ME.cambiarClave;
+      if (!forced && ME.clave !== passHash(ME, f.actual || '')) return 'Escriba correctamente su contraseña actual.';
+      var n = f.nueva || '';
+      if (n.length < 8 || !/[A-Za-z]/.test(n) || !/[0-9]/.test(n)) return 'Escriba una contraseña de al menos 8 caracteres, con letras y números.';
+      if (n !== f.repetir) return 'Escriba la misma contraseña nueva en ambos campos.';
+      if (ME.clave === passHash(ME, n)) return 'Elija una contraseña distinta de la actual.';
+      ME.clave = passHash(ME, n); ME.cambiarClave = false; ME.claveFecha = nowISO();
+      if (!forced) location.hash = '#/';
+      return 'Contraseña actualizada.';
     }
   };
 
@@ -306,6 +378,7 @@
     if (name === 'foto') return addPhotos(o, form);
     var r = ACT[name](o, f, form);
     var isError = r && /^(Seleccione|Indique|Describa|Complete|Agregue|Registre|Quedan|Escriba|Elija)/.test(r);
+    if (isError && name === 'clave') { var ce = form.querySelector('[data-loginerr]'); if (ce) { ce.textContent = r; ce.hidden = false; return; } }
     if (isError) { toast(r); return; }
     save(); if (r) toast(r); render();
   }
@@ -360,28 +433,64 @@
   function kpi(v, l, cls) { return '<div class="kpi ' + (cls || '') + '"><b>' + v + '</b><span>' + l + '</span></div>'; }
 
   // ------------------------------------------------------------ vistas
+  var PERFILES = [['jefe', 'Jefe de operaciones', 'Administra órdenes, cotizaciones y calidad'], ['tecnico', 'Técnico', 'Registra diagnóstico, avance y mediciones'], ['cliente', 'Cliente', 'Solicita trabajos y sigue su avance']];
   function viewLogin() {
-    var groups = [['jefe', 'Jefe de operaciones (administrador)'], ['tecnico', 'Técnicos operadores'], ['cliente', 'Clientes (empresas ficticias)']];
+    var sel = UI.perfil || 'jefe';
+    var perfiles = PERFILES.map(function (p) {
+      return '<label><input type="radio" name="perfil" value="' + p[0] + '"' + (p[0] === sel ? ' checked' : '') + '><span><strong>' + p[1] + '</strong><br><span class="hint">' + p[2] + '</span></span></label>';
+    }).join('');
+    var demo = PERFILES.map(function (p) {
+      return '<div class="stack" style="gap:6px"><strong class="small">' + p[1] + ' · contraseña <code>' + DEMO_PASS[p[0]] + '</code></strong><div class="demo-users">' +
+        DB.users.filter(function (u) { return u.rol === p[0] && !u.cambiarClave && u.clave === passHash(u, DEMO_PASS[u.rol]); }).map(function (u) {
+          return '<button type="button" class="btn btn-g btn-sm" data-fill="' + u.id + '">' + esc(u.email) + '</button>';
+        }).join('') + '</div></div>';
+    }).join('');
     return '<div class="login"><aside class="login-side"><div class="stack" style="gap:28px">' +
       '<a class="brand" style="padding:0"><span class="brand-mark">' + GEAR + '</span><span><b>SERTEACOM</b><small>Trazabilidad de trabajos</small></span></a>' +
       '<h1>Cada trabajo, de la solicitud al despacho, en un solo lugar.</h1>' +
-      '<p>Maqueta funcional del sistema de órdenes de trabajo. Los clientes solicitan y siguen sus trabajos; operaciones asigna, cotiza y controla la calidad; los técnicos registran todo lo que hacen.</p>' +
+      '<p>Los clientes solicitan y siguen sus trabajos; operaciones asigna, cotiza y controla la calidad; los técnicos registran todo lo que hacen.</p>' +
       '<ol class="flow"><li><b>01</b>El cliente crea la solicitud con los datos del equipo.</li><li><b>02</b>El jefe de operaciones la acepta y asigna un técnico.</li><li><b>03</b>El técnico recibe el equipo y registra el diagnóstico.</li><li><b>04</b>Operaciones envía la cotización y el cliente la aprueba.</li><li><b>05</b>El técnico ejecuta y registra avance, mediciones, repuestos, horas y fotos.</li><li><b>06</b>Operaciones hace el control de calidad y avisa al cliente.</li><li><b>07</b>Se coordina la entrega, se despacha y el cliente confirma la recepción.</li></ol>' +
       '</div><p class="small">Los datos se guardan solo en este navegador. Todas las empresas y personas son ficticias.</p></aside>' +
-      '<main class="login-main"><div><h2 style="font-size:26px">Ingresar como…</h2><p class="muted">Elija un usuario de demostración. Puede cambiar de usuario en cualquier momento para ver el mismo trabajo desde otro perfil.</p></div>' +
-      groups.map(function (g) {
-        return '<section class="stack" style="gap:10px"><h3>' + g[1] + '</h3><div class="user-pick">' + DB.users.filter(function (u) { return u.rol === g[0]; }).map(function (u) {
-          return '<button type="button" data-login="' + u.id + '">' + avatar(u) + '<span><strong>' + esc(u.nombre) + '</strong><br><span class="small muted">' + esc(u.rol === 'cliente' ? cli(u.clienteId).nombre : u.cargo) + '</span></span></button>';
-        }).join('') + '</div></section>';
-      }).join('') +
-      '<div><button type="button" class="btn btn-g btn-sm" data-act="reset">Restablecer datos de demostración</button></div></main></div>';
+      '<main class="login-main"><div class="login-card"><div><h2 style="font-size:26px">Iniciar sesión</h2><p class="muted">Seleccione su perfil e ingrese sus credenciales.</p></div>' +
+      '<form class="form" data-loginform novalidate>' +
+      '<fieldset><legend>Perfil</legend><div class="radio-cards">' + perfiles + '</div></fieldset>' +
+      '<label class="f">Correo electrónico<input type="email" name="email" autocomplete="username" required placeholder="nombre@empresa.cl"></label>' +
+      '<label class="f">Contraseña<span class="pass-wrap"><input type="password" name="pass" autocomplete="current-password" required><button type="button" class="btn btn-g btn-sm" data-act="showpass" aria-label="Mostrar contraseña">Mostrar</button></span></label>' +
+      '<div class="note bad" data-loginerr role="alert" hidden></div>' +
+      '<button type="submit" class="btn btn-p btn-block">Ingresar</button></form>' +
+      '<details class="demo-creds"><summary>Credenciales de demostración</summary><div class="stack" style="gap:14px;margin-top:12px">' +
+      '<p class="small muted">Haga clic en un correo para completar el formulario.</p>' + demo + '</div></details>' +
+      '<div><button type="button" class="btn btn-g btn-sm" data-act="reset">Restablecer datos de demostración</button></div></div></main></div>';
+  }
+
+  function doLogin(f) {
+    var err = f.querySelector('[data-loginerr]');
+    function fail(m) { err.textContent = m; err.hidden = false; }
+    if (Date.now() < LOGIN.until) return fail('Demasiados intentos fallidos. Espere ' + Math.ceil((LOGIN.until - Date.now()) / 1000) + ' segundos.');
+    var perfil = (f.querySelector('input[name=perfil]:checked') || {}).value;
+    var email = f.email.value.trim().toLowerCase(), pass = f.pass.value;
+    if (!perfil) return fail('Seleccione su perfil.');
+    if (!email || !pass) return fail('Ingrese su correo y su contraseña.');
+    var u = DB.users.filter(function (x) { return String(x.email).toLowerCase() === email; })[0];
+    if (!u || u.clave !== passHash(u, pass)) {
+      LOGIN.fails++;
+      if (LOGIN.fails >= 5) { LOGIN.fails = 0; LOGIN.until = Date.now() + 30000; return fail('Demasiados intentos fallidos. Espere 30 segundos.'); }
+      f.pass.value = ''; f.pass.focus();
+      return fail('Correo o contraseña incorrectos.');
+    }
+    if (u.rol !== perfil) {
+      var nombre = PERFILES.filter(function (p) { return p[0] === perfil; })[0][1];
+      return fail('Esta cuenta no tiene el perfil «' + nombre + '». Seleccione el perfil que le corresponde.');
+    }
+    LOGIN.fails = 0; UI.perfil = perfil;
+    setMe(u.id); location.hash = '#/'; render(); toast('Bienvenido(a), ' + u.nombre + '.');
   }
 
   function navItems() {
     var mine = visibleOTs(), act = mine.filter(active).length, turn = mine.filter(myTurn).length;
-    if (ME.rol === 'jefe') return [['Operación'], ['#/', 'Panel', turn], ['#/tablero', 'Tablero'], ['#/ordenes', 'Órdenes de trabajo', act], ['#/nueva', 'Nueva orden'], ['Gestión'], ['#/equipos', 'Equipos'], ['#/clientes', 'Clientes'], ['#/tecnicos', 'Técnicos'], ['#/bitacora', 'Bitácora']];
-    if (ME.rol === 'tecnico') return [['Mi trabajo'], ['#/', 'Mis trabajos', turn], ['#/ordenes', 'Todas mis órdenes', act], ['#/equipos', 'Historial de equipos']];
-    return [['Mi cuenta'], ['#/', 'Inicio', turn], ['#/ordenes', 'Mis solicitudes', act], ['#/nueva', 'Nueva solicitud'], ['#/equipos', 'Mis equipos']];
+    if (ME.rol === 'jefe') return [['Operación'], ['#/', 'Panel', turn], ['#/tablero', 'Tablero'], ['#/ordenes', 'Órdenes de trabajo', act], ['#/nueva', 'Nueva orden'], ['Gestión'], ['#/equipos', 'Equipos'], ['#/clientes', 'Clientes'], ['#/tecnicos', 'Técnicos'], ['#/usuarios', 'Usuarios y accesos'], ['#/bitacora', 'Bitácora'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
+    if (ME.rol === 'tecnico') return [['Mi trabajo'], ['#/', 'Mis trabajos', turn], ['#/ordenes', 'Todas mis órdenes', act], ['#/equipos', 'Historial de equipos'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
+    return [['Mi cuenta'], ['#/', 'Inicio', turn], ['#/ordenes', 'Mis solicitudes', act], ['#/nueva', 'Nueva solicitud'], ['#/equipos', 'Mis equipos'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
   }
 
   function layout(inner) {
@@ -401,7 +510,7 @@
       '<div class="main"><div class="demo-strip">Maqueta de demostración: los datos se guardan solo en este navegador.</div>' +
       '<header class="topbar"><form class="search" data-search role="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4A5664" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><label class="sr" for="q">Buscar</label><input id="q" name="q" placeholder="Buscar por N° de orden, equipo, serie o TAG" value="' + esc(UI.f.q) + '"></form>' +
       '<div class="top-right"><button class="icon-btn" data-act="notif" aria-label="Notificaciones (' + unread.length + ' sin leer)" aria-expanded="' + UI.notif + '"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E1B2A" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg>' + (unread.length ? '<span class="dot">' + unread.length + '</span>' : '') + '</button>' +
-      '<button class="user-chip" data-act="logout" title="Cambiar de usuario">' + avatar(ME) + '<span><strong>' + esc(ME.nombre) + '</strong><br><span class="muted">' + esc(ME.rol === 'cliente' ? cli(ME.clienteId).nombre : rolName(ME.rol)) + ' · Cambiar</span></span></button></div>' + notif + '</header>' +
+      '<button class="user-chip" data-act="logout" title="Cerrar sesión">' + avatar(ME) + '<span><strong>' + esc(ME.nombre) + '</strong><br><span class="muted">' + esc(ME.rol === 'cliente' ? cli(ME.clienteId).nombre : rolName(ME.rol)) + ' · Cerrar sesión</span></span></button></div>' + notif + '</header>' +
       '<div class="content" id="main" tabindex="-1">' + inner + '</div></div></div>';
   }
 
@@ -742,11 +851,55 @@
 
   // ---------- Clientes, técnicos, bitácora (jefe)
   function viewClientes() {
-    return head('Clientes', 'Empresas con acceso al portal de solicitudes.') + '<div class="cols"><section class="panel"><div class="table-wrap"><table><thead><tr><th>Empresa</th><th>Sector</th><th>Usuarios</th><th>Equipos</th><th>Órdenes activas</th><th>Cerradas</th><th>Evaluación</th></tr></thead><tbody>' + DB.clientes.map(function (c) {
+    return head('Clientes', 'Empresas con acceso al portal de solicitudes.') + tempBox() + '<div class="cols"><section class="panel"><div class="table-wrap"><table><thead><tr><th>Empresa</th><th>Sector</th><th>Usuarios</th><th>Equipos</th><th>Órdenes activas</th><th>Cerradas</th><th>Evaluación</th></tr></thead><tbody>' + DB.clientes.map(function (c) {
       var os = DB.ots.filter(function (o) { return o.clienteId === c.id; }), ev = os.filter(function (o) { return o.evaluacion && o.evaluacion.nota; });
       return '<tr class="click" data-filtercli="' + c.id + '" tabindex="0"><td><strong>' + esc(c.nombre) + '</strong><span class="sub">RUT ' + esc(c.rut) + '</span></td><td>' + esc(c.sector) + '</td><td>' + DB.users.filter(function (u) { return u.clienteId === c.id; }).map(function (u) { return esc(u.nombre); }).join('<br>') + '</td><td>' + DB.equipos.filter(function (e) { return e.clienteId === c.id; }).length + '</td><td>' + os.filter(active).length + '</td><td>' + os.filter(function (o) { return o.estado === 'cerrada'; }).length + '</td><td>' + (ev.length ? (ev.reduce(function (a, o) { return a + o.evaluacion.nota; }, 0) / ev.length).toFixed(1) + '/5' : '—') + '</td></tr>';
     }).join('') + '</tbody></table></div></section>' +
       '<aside class="panel"><h2 style="margin-bottom:12px">Agregar cliente</h2><form class="form" data-form="cliente"><label class="f">Empresa <span class="req">*</span><input name="nombre" required></label><label class="f">RUT<input name="rut"></label><label class="f">Sector<select name="sector"><option>Minería</option><option>Sanitarias</option><option>Industria</option><option>Otro</option></select></label><label class="f">Dirección<input name="direccion"></label><label class="f">Nombre del contacto<input name="contacto"></label><label class="f">Correo del contacto <span class="req">*</span><input type="email" name="email" required></label><button class="btn btn-p">Crear cliente y usuario</button><p class="hint">En el sistema real se enviaría una invitación por correo para activar la cuenta.</p></form></aside></div>';
+  }
+  function tempBox() {
+    var t = UI.temp, u = t && byId(DB.users, t.uid);
+    if (!u) return '';
+    return '<div class="temp-box" role="status"><div><strong>' + (t.motivo === 'creado' ? 'Usuario creado: ' : 'Contraseña restablecida: ') + esc(u.nombre) + '</strong>' +
+      '<p class="small">Entregue estos datos a la persona por un canal seguro. La contraseña temporal se muestra <b>solo esta vez</b> y deberá cambiarla al ingresar.</p></div>' +
+      '<dl class="kv" style="grid-template-columns:150px 1fr"><dt>Correo</dt><dd>' + esc(u.email) + '</dd><dt>Contraseña temporal</dt><dd><code class="temp-pass">' + esc(t.pass) + '</code> <button type="button" class="btn btn-g btn-sm" data-act="copytemp">Copiar</button></dd></dl>' +
+      '<div><button type="button" class="btn btn-o btn-sm" data-act="closetemp">Listo, ya la entregué</button></div></div>';
+  }
+  function viewUsuarios() {
+    var order = { jefe: 0, tecnico: 1, cliente: 2 };
+    var list = DB.users.slice().sort(function (a, b) { return order[a.rol] - order[b.rol] || a.nombre.localeCompare(b.nombre); });
+    var rows = list.map(function (u) {
+      var estado = u.cambiarClave ? '<span class="badge st-aprobacion">Contraseña temporal</span>' : '<span class="badge st-cerrada">Activa</span>';
+      var accion = u.id === ME.id ? '<a href="#/clave" class="small">Cambiar la mía</a>' : '<button type="button" class="btn btn-o btn-sm" data-act="resetpass" data-uid="' + u.id + '" aria-label="Restablecer contraseña de ' + esc(u.nombre) + '">Restablecer</button>';
+      return '<tr><td><div class="row" style="gap:10px;flex-wrap:nowrap">' + avatar(u) + '<span class="nowrap"><strong>' + esc(u.nombre) + '</strong><span class="sub">' + esc(u.cargo || '') + '</span><span class="sub">' + esc(u.email) + '</span></span></div></td>' +
+        '<td>' + rolName(u.rol) + (u.rol === 'cliente' ? '<span class="sub">' + esc(cli(u.clienteId).nombre) + '</span>' : '') + '</td>' +
+        '<td>' + estado + (u.claveFecha ? '<span class="sub">' + fmtD(u.claveFecha) + '</span>' : '') + '</td><td class="nowrap">' + accion + '</td></tr>';
+    }).join('');
+    var clientes = DB.clientes.map(function (c) { return '<option value="' + c.id + '">' + esc(c.nombre) + '</option>'; }).join('');
+    return head('Usuarios y accesos', 'Cree cuentas para jefes, técnicos y clientes, y restablezca contraseñas olvidadas.') + tempBox() +
+      '<div class="cols"><section class="panel"><div class="table-wrap"><table><thead><tr><th>Usuario</th><th>Perfil</th><th>Contraseña</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>' + rows + '</tbody></table></div></section>' +
+      '<aside class="panel"><h2 style="margin-bottom:12px">Crear usuario</h2><form class="form" data-form="usuario" data-newuser>' +
+      '<label class="f"><span>Nombre completo <span class="req">*</span></span><input name="nombre" required></label>' +
+      '<label class="f"><span>Correo electrónico <span class="req">*</span></span><input type="email" name="email" required autocomplete="off"></label>' +
+      '<label class="f"><span>Perfil <span class="req">*</span></span><select name="rol" data-pickrol required><option value="tecnico">Técnico</option><option value="cliente">Cliente</option><option value="jefe">Jefe de operaciones</option></select></label>' +
+      '<label class="f">Cargo<input name="cargo" placeholder="Ej.: Técnico mecánico"></label>' +
+      '<label class="f" data-rolfield="tecnico">Especialidad<input name="esp" placeholder="Ej.: Bombas y reductores"></label>' +
+      '<label class="f" data-rolfield="cliente" hidden><span>Empresa <span class="req">*</span></span><select name="clienteId"><option value="">Seleccione…</option>' + clientes + '</select><span class="hint">¿Empresa nueva? Créela en <a href="#/clientes">Clientes</a>.</span></label>' +
+      '<button class="btn btn-p">Crear usuario</button><p class="hint">Se generará una contraseña temporal que la persona deberá cambiar en su primer ingreso.</p></form></aside></div>';
+  }
+  function viewClave() {
+    var forced = !!ME.cambiarClave;
+    var form = '<form class="form" data-form="clave" novalidate>' +
+      (forced ? '' : '<label class="f">Contraseña actual<input type="password" name="actual" autocomplete="current-password" required></label>') +
+      '<label class="f">Contraseña nueva<input type="password" name="nueva" autocomplete="new-password" required><span class="hint">Al menos 8 caracteres, con letras y números.</span></label>' +
+      '<label class="f">Repita la contraseña nueva<input type="password" name="repetir" autocomplete="new-password" required></label>' +
+      '<div class="note bad" data-loginerr role="alert" hidden></div>' +
+      '<button class="btn btn-p' + (forced ? ' btn-block' : '') + '">Guardar contraseña</button></form>';
+    if (!forced) return head('Cambiar contraseña', 'Actualice la contraseña con la que ingresa al sistema.') + '<section class="panel" style="max-width:480px">' + form + '</section>';
+    return '<div class="login"><aside class="login-side"><div class="stack" style="gap:28px"><a class="brand" style="padding:0"><span class="brand-mark">' + GEAR + '</span><span><b>SERTEACOM</b><small>Trazabilidad de trabajos</small></span></a>' +
+      '<h1>Bienvenido(a), ' + esc(ME.nombre.split(' ')[0]) + '.</h1><p>Por seguridad, reemplace la contraseña temporal que recibió por una que solo usted conozca.</p></div></aside>' +
+      '<main class="login-main"><div class="login-card"><div><h2 style="font-size:26px">Cree su contraseña</h2><p class="muted">' + esc(ME.email) + '</p></div>' + form +
+      '<div><button type="button" class="btn btn-g btn-sm" data-act="logout">Cancelar y cerrar sesión</button></div></div></main></div>';
   }
   function viewTecnicos() {
     return head('Técnicos', 'Carga de trabajo y desempeño del equipo técnico.') + '<div class="grid" style="--min:300px">' + DB.users.filter(function (u) { return u.rol === 'tecnico'; }).map(function (t) {
@@ -781,6 +934,7 @@
   function render() {
     var app = document.getElementById('app');
     if (!ME) { app.innerHTML = viewLogin(); document.title = 'Ingresar · Serteacom OT'; return; }
+    if (ME.cambiarClave) { app.innerHTML = viewClave(); document.title = 'Cree su contraseña · Serteacom OT'; return; }
     var p = (location.hash.replace(/^#\/?/, '') || '').split('/');
     var v, t = 'Serteacom OT';
     switch (p[0]) {
@@ -794,6 +948,8 @@
       case 'equipo': v = viewEquipo(p[1]); t = 'Equipo'; break;
       case 'clientes': v = ME.rol === 'jefe' ? viewClientes() : viewHome(); t = 'Clientes'; break;
       case 'tecnicos': v = ME.rol === 'jefe' ? viewTecnicos() : viewHome(); t = 'Técnicos'; break;
+      case 'usuarios': v = ME.rol === 'jefe' ? viewUsuarios() : viewHome(); t = 'Usuarios'; break;
+      case 'clave': v = viewClave(); t = 'Cambiar contraseña'; break;
       case 'bitacora': v = ME.rol === 'jefe' ? viewBitacora() : viewHome(); t = 'Bitácora'; break;
       default: v = viewHome();
     }
@@ -804,13 +960,25 @@
   // ------------------------------------------------------------ eventos
   document.addEventListener('click', function (e) {
     var t = e.target;
-    var login = t.closest('[data-login]');
-    if (login) { setMe(login.getAttribute('data-login')); location.hash = '#/'; render(); return; }
+    var fill = t.closest('[data-fill]');
+    if (fill) {
+      var fu = byId(DB.users, fill.getAttribute('data-fill')), lf = document.querySelector('[data-loginform]');
+      if (fu && lf) { lf.querySelector('input[name=perfil][value=' + fu.rol + ']').checked = true; lf.email.value = fu.email; lf.pass.value = DEMO_PASS[fu.rol]; lf.querySelector('[data-loginerr]').hidden = true; lf.querySelector('[type=submit]').focus(); }
+      return;
+    }
     var act = t.closest('[data-act]');
     if (act) {
       var a = act.getAttribute('data-act');
       if (a === 'reset') { e.preventDefault(); if (confirm('¿Restablecer todos los datos de demostración? Se perderán los cambios hechos.')) { DB = C.seed(); save(); setMe(null); UI.f = { estado: '', cliente: '', tecnico: '', q: '' }; location.hash = '#/'; render(); toast('Datos restablecidos.'); } return; }
-      if (a === 'logout') { setMe(null); UI.notif = false; location.hash = '#/'; render(); return; }
+      if (a === 'logout') { UI.temp = null; UI.perfil = ME.rol; setMe(null); UI.notif = false; location.hash = '#/'; render(); toast('Sesión cerrada.'); return; }
+      if (a === 'resetpass') {
+        var ru = byId(DB.users, act.getAttribute('data-uid'));
+        if (ru && ME.rol === 'jefe' && ru.id !== ME.id && confirm('¿Restablecer la contraseña de ' + ru.nombre + '? Su contraseña actual dejará de funcionar y se generará una temporal.')) { setTemp(ru, 'restablecida'); save(); render(); toast('Contraseña restablecida.'); window.scrollTo(0, 0); }
+        return;
+      }
+      if (a === 'copytemp') { var tp = UI.temp && UI.temp.pass; if (tp && navigator.clipboard) navigator.clipboard.writeText(tp).then(function () { toast('Contraseña copiada.'); }, function () { toast('No se pudo copiar; selecciónela manualmente.'); }); return; }
+      if (a === 'closetemp') { UI.temp = null; render(); return; }
+      if (a === 'showpass') { var pi = act.parentNode.querySelector('input'), sh = pi.type === 'password'; pi.type = sh ? 'text' : 'password'; act.textContent = sh ? 'Ocultar' : 'Mostrar'; act.setAttribute('aria-label', sh ? 'Ocultar contraseña' : 'Mostrar contraseña'); return; }
       if (a === 'notif') { UI.notif = !UI.notif; render(); return; }
       if (a === 'readall') { DB.notifs.forEach(function (n) { if (n.to === ME.id) n.leida = true; }); save(); render(); return; }
       if (a === 'clearf') { UI.f = { estado: '', cliente: '', tecnico: '', q: '' }; render(); return; }
@@ -835,6 +1003,7 @@
   document.addEventListener('submit', function (e) {
     var f = e.target;
     if (f.hasAttribute('data-search')) { e.preventDefault(); UI.f.q = f.q.value.trim(); if (location.hash === '#/ordenes') render(); else location.hash = '#/ordenes'; return; }
+    if (f.hasAttribute('data-loginform')) { e.preventDefault(); doLogin(f); return; }
     if (f.hasAttribute('data-form')) { e.preventDefault(); runForm(f); }
   });
   document.addEventListener('change', function (e) {
@@ -844,6 +1013,7 @@
       var o = getOT(t.getAttribute('data-id')), i = +t.getAttribute('data-check');
       o.checklist[i].ok = t.checked; log(o, t.checked ? 'Tarea completada' : 'Tarea desmarcada', o.checklist[i].item); save(); render(); return;
     }
+    if (t.hasAttribute('data-pickrol')) { Array.prototype.forEach.call(document.querySelectorAll('[data-rolfield]'), function (el) { el.hidden = el.getAttribute('data-rolfield') !== t.value; }); return; }
     if (t.hasAttribute('data-pickeq')) { var box = document.querySelector('[data-neweq]'); if (box) box.hidden = t.value !== 'nuevo'; return; }
     if (t.hasAttribute('data-pickclient')) {
       var sel = document.querySelector('[data-pickeq]');
@@ -859,7 +1029,9 @@
   });
   var lastRoute = location.hash;
   window.addEventListener('hashchange', function () {
-    UI.notif = false; render();
+    UI.notif = false;
+    if (location.hash !== lastRoute) UI.temp = null;
+    render();
     if (location.hash !== lastRoute) { window.scrollTo(0, 0); lastRoute = location.hash; var m = document.getElementById('main'); if (m) m.focus({ preventScroll: true }); }
   });
 
