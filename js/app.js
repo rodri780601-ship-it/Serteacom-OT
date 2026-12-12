@@ -608,6 +608,12 @@
       return true;
     });
   }
+  // Jefe: órdenes separadas entre sin asignar y asignadas
+  function listByAssign(list) {
+    var sin = list.filter(function (o) { return !o.tecnicoId; }), con = list.filter(function (o) { return !!o.tecnicoId; });
+    return '<div class="stack" style="gap:22px"><section class="assign-box sin"><div class="panel-head" style="margin-bottom:8px"><h2>Sin asignar <span class="count-pill">' + sin.length + '</span></h2></div>' + otTable(sin, { empty: 'No hay órdenes sin asignar.' }) + '</section>' +
+      '<section class="assign-box con"><div class="panel-head" style="margin-bottom:8px"><h2>Asignadas <span class="count-pill">' + con.length + '</span></h2></div>' + otTable(con, { empty: 'No hay órdenes asignadas.' }) + '</section></div>';
+  }
   function viewList() {
     var list = filtered();
     var sel = function (name, opts, val, label) { return '<label class="sr" for="f-' + name + '">' + label + '</label><select id="f-' + name + '" data-filter="' + name + '">' + opts.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === val ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select>'; };
@@ -617,7 +623,7 @@
       '<section class="panel"><div class="filters">' + sel('estado', states, UI.f.estado, 'Estado') +
       (ME.rol === 'jefe' ? sel('cliente', [['', 'Todos los clientes']].concat(DB.clientes.map(function (c) { return [c.id, c.nombre]; })), UI.f.cliente, 'Cliente') +
         sel('tecnico', [['', 'Todos los técnicos']].concat(DB.users.filter(function (u) { return u.rol === 'tecnico'; }).map(function (u) { return [u.id, u.nombre]; })), UI.f.tecnico, 'Técnico') : '') +
-      (UI.f.estado || UI.f.cliente || UI.f.tecnico || UI.f.q ? '<button class="btn btn-g btn-sm" data-act="clearf">Limpiar filtros</button>' : '') + '</div>' + otTable(list) + '</section>';
+      (UI.f.estado || UI.f.cliente || UI.f.tecnico || UI.f.q ? '<button class="btn btn-g btn-sm" data-act="clearf">Limpiar filtros</button>' : '') + '</div>' + (ME.rol === 'jefe' ? listByAssign(list) : otTable(list)) + '</section>';
   }
 
   // ---------- Tablero (jefe)

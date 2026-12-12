@@ -50,6 +50,14 @@ button{font:inherit}
 .demo-strip{background:#FFF3E6;color:#6B3105;font-size:13px;padding:6px 24px;border-bottom:1px solid #F5C08E}
 
 /* Paneles */
+.assign-box{border:1.5px solid var(--line);border-left-width:6px;border-radius:var(--r);padding:16px 18px;background:#fff}
+.assign-box.sin{border-color:#F5C79A;border-left-color:var(--orange);background:#FFFBF6}
+.assign-box.sin h2{color:var(--orange-d)}
+.assign-box.sin .count-pill{background:var(--orange);border-color:var(--orange);color:var(--navy)}
+.assign-box.con{border-color:#BFD3E8;border-left-color:var(--info)}
+.assign-box.con h2{color:var(--info)}
+.assign-box.con .count-pill{background:var(--info);border-color:var(--info);color:#fff}
+.count-pill{display:inline-block;min-width:24px;padding:1px 8px;border-radius:999px;background:var(--ground);border:1px solid var(--line);font-size:13px;font-family:Inter,sans-serif;font-weight:600;color:var(--muted);vertical-align:middle;text-align:center}
 .panel{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:20px}
 .panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
 .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(var(--min,260px),1fr))}
