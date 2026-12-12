@@ -49,7 +49,8 @@ PRUEBA SUGERIDA
 5. Técnico: marca tareas, sube una foto, registra 100% y envía a control de calidad.
 6. Jefe: aprueba el control de calidad (el cliente recibe el aviso).
 7. Cliente: coordina la entrega. Jefe: registra el despacho. Cliente: confirma y evalúa.
-8. Revisa la pestaña «Trazabilidad», el informe técnico imprimible y la Bitácora.
+8. Como jefe, revisa la pestaña «Trazabilidad» (solo la ve el jefe de operaciones), el informe
+   técnico imprimible y la Bitácora.
 
 DATOS
 Todo se guarda en el navegador (localStorage). «Restablecer datos» vuelve al estado inicial.

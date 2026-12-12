@@ -50,8 +50,6 @@
     if (c >= 0) return '<span class="badge st-' + CLI_FLOW[c].st[0] + '">' + esc(CLI_FLOW[c].l) + '</span>';
     return '<span class="badge st-' + st + '">' + esc(C.ST[st].l) + '</span>';
   }
-  // Acciones de la trazabilidad que el cliente no ve (trabajo interno, avance y calidad)
-  var CLI_HIDE = /^(Avance|Tarea|Medición|Horas|Repuesto|Fotos|Trabajo enviado a control|Control de calidad|Devuelto al técnico|Orden reasignada)/;
   function prio(p) { return '<span class="prio prio-' + p + '">' + { normal: 'Normal', alta: 'Alta', critica: 'Crítica' }[p] + '</span>'; }
   function eqName(e) { return esc(e.tipo + ' ' + e.marca + ' ' + e.modelo); }
 
@@ -690,9 +688,9 @@
     // marcar notificaciones de esta OT como leídas
     DB.notifs.forEach(function (n) { if (n.to === ME.id && n.otId === id) n.leida = true; }); save();
     var e = eq(o.equipoId), c = cli(o.clienteId);
-    var tabs = [['resumen', 'Resumen y diagnóstico'], ['cotizacion', 'Cotización']].concat(isCli() ? [] : [['trabajo', 'Trabajo técnico']], [['entrega', isCli() ? 'Entrega' : 'Calidad y entrega'], ['mensajes', 'Mensajes (' + o.mensajes.filter(function (m) { return ME.rol !== 'cliente' || !m.interno; }).length + ')'], ['historial', 'Trazabilidad']]);
+    var tabs = [['resumen', 'Resumen y diagnóstico'], ['cotizacion', 'Cotización']].concat(isCli() ? [] : [['trabajo', 'Trabajo técnico']], [['entrega', isCli() ? 'Entrega' : 'Calidad y entrega'], ['mensajes', 'Mensajes (' + o.mensajes.filter(function (m) { return ME.rol !== 'cliente' || !m.interno; }).length + ')']], ME.rol === 'jefe' ? [['historial', 'Trazabilidad']] : []);
     var tab = UI.tab[id] || 'resumen';
-    if (isCli() && tab === 'trabajo') tab = 'resumen';
+    if ((isCli() && tab === 'trabajo') || (ME.rol !== 'jefe' && tab === 'historial')) tab = 'resumen';
     var report = (ME.rol !== 'cliente' && stIdx(o) >= 5) || stIdx(o) >= 7;
     return '<div class="row no-print" style="margin-bottom:10px"><a href="#/ordenes" class="small">← Volver a órdenes</a></div>' +
       '<section class="ot-head"><div class="ot-title"><h1>' + o.id + '</h1>' + badge(o.estado) + prio(o.prioridad) + slaHtml(o) +
@@ -847,7 +845,7 @@
       fForm('mensaje', o, '<label class="f">Mensaje<textarea name="texto" required style="min-height:70px"></textarea></label><div class="row" style="justify-content:space-between">' + (ME.rol !== 'cliente' ? '<label class="check"><input type="checkbox" name="interno"> Nota interna (el cliente no la ve)</label>' : '<span class="hint">Lo verán operaciones y el técnico asignado.</span>') + '<button class="btn btn-d">Enviar</button></div>') + '</div>';
   }
   function tabHist(o) {
-    return '<p class="muted small" style="margin-bottom:14px">Registro inalterable de cada acción sobre esta orden: quién, qué y cuándo.</p><ul class="timeline">' + o.historial.filter(function (h) { return !isCli() || !CLI_HIDE.test(h.accion); }).reverse().map(function (h) {
+    return '<p class="muted small" style="margin-bottom:14px">Registro inalterable de cada acción sobre esta orden: quién, qué y cuándo.</p><ul class="timeline">' + o.historial.slice().reverse().map(function (h) {
       var u = user(h.user);
       return '<li><span class="d ' + (u.rol === 'cliente' ? 'or' : '') + '"></span><div><strong>' + esc(h.accion) + '</strong>' + (h.detalle ? '<br><span class="small">' + esc(h.detalle) + '</span>' : '') + '<div class="when">' + esc(u.nombre) + ' (' + esc(u.rol === 'cliente' ? 'cliente' : rolName(u.rol).toLowerCase()) + ') · ' + fmtDT(h.fecha) + '</div></div></li>';
     }).join('') + '</ul>';
