@@ -1,0 +1,39 @@
+SERTEACOM OT — Sistema de trazabilidad de trabajos (maqueta funcional)
+
+CÓMO USARLO
+Descomprime la carpeta y abre index.html con doble clic en el navegador (Chrome, Edge o Firefox).
+No necesita servidor ni internet (sin internet se usa la tipografía del sistema).
+Elige un usuario de demostración. Con «Cambiar» (arriba a la derecha) puedes pasar a otro perfil
+y ver la misma orden desde el punto de vista del cliente, del jefe de operaciones o del técnico.
+
+PERFILES
+- Jefe de operaciones (administrador): panel con indicadores, tablero por etapas, todas las órdenes,
+  asignación y reasignación de técnicos, cotizaciones, control de calidad, coordinación y registro
+  del despacho, clientes, técnicos y bitácora completa.
+- Técnico: solo ve sus órdenes. Registra recepción, diagnóstico, tareas, mediciones, repuestos,
+  horas, fotos y avance, y envía el trabajo a control de calidad.
+- Cliente: crea solicitudes, aprueba o rechaza cotizaciones, sigue el avance, coordina la entrega,
+  confirma la recepción, evalúa el servicio y ve el historial de cada equipo.
+
+FLUJO DE UNA ORDEN
+Nueva solicitud → Asignada → En diagnóstico → Cotización en preparación → Esperando aprobación →
+En ejecución → Control de calidad → Lista para entrega → Entrega coordinada → Entregada → Cerrada
+(también: Rechazada o Cancelada; el control de calidad puede devolver el trabajo al técnico).
+
+PRUEBA SUGERIDA
+1. Entra como Andrea Soto (cliente) y crea una solicitud nueva.
+2. Cambia a Patricio Rojas (jefe) y asígnala a un técnico.
+3. Entra como ese técnico: recepción, mediciones, repuesto y diagnóstico.
+4. Jefe: prepara y envía la cotización. Cliente: apruébala.
+5. Técnico: marca tareas, sube una foto, registra 100% y envía a control de calidad.
+6. Jefe: aprueba el control de calidad (el cliente recibe el aviso).
+7. Cliente: coordina la entrega. Jefe: registra el despacho. Cliente: confirma y evalúa.
+8. Revisa la pestaña «Trazabilidad», el informe técnico imprimible y la Bitácora.
+
+DATOS
+Todo se guarda en el navegador (localStorage). «Restablecer datos» vuelve al estado inicial.
+Empresas, personas, equipos y montos son ficticios. Los correos se simulan: quedan registrados en
+la trazabilidad de cada orden, pero no se envían.
+
+ARCHIVOS
+index.html · css/styles.css · js/data.js (catálogos y datos de ejemplo) · js/app.js (lógica y vistas)

@@ -1,0 +1,201 @@
+// Serteacom OT — catálogos y datos de demostración (todos los nombres son ficticios)
+window.OT_CONF = (function () {
+  var SERVICIOS = [
+    { k: 'bombas', t: 'Bombas sumergibles y estacionarias' },
+    { k: 'motores', t: 'Motores eléctricos CC y CA' },
+    { k: 'bobinado', t: 'Bobinado industrial' },
+    { k: 'reductores', t: 'Reductores y motorreductores' },
+    { k: 'ventiladores', t: 'Electroventiladores centrífugos y axiales' },
+    { k: 'mecanica', t: 'Mecánica de precisión' },
+    { k: 'vibraciones', t: 'Análisis de vibraciones' },
+    { k: 'balanceo', t: 'Balanceo dinámico' },
+    { k: 'alineacion', t: 'Alineación láser' },
+    { k: 'ensayos', t: 'Ensayos eléctricos' },
+    { k: 'automatizacion', t: 'Proyectos de automatización' },
+    { k: 'terreno', t: 'Servicios en terreno, montaje y desmontaje' }
+  ];
+
+  var CHECK = {
+    bombas: ['Prueba inicial y registro fotográfico', 'Desarme, lavado e inspección dimensional', 'Medición de aislación del motor', 'Cambio de sellos mecánicos', 'Cambio de rodamientos', 'Revisión de impulsor y difusor', 'Armado y prueba de funcionamiento', 'Pintura y rotulado'],
+    motores: ['Pruebas eléctricas de recepción', 'Desarme y limpieza', 'Secado de bobinados', 'Cambio de rodamientos', 'Revisión de ejes y alojamientos', 'Balanceo dinámico del rotor', 'Armado y prueba en vacío', 'Pruebas eléctricas finales'],
+    bobinado: ['Registro de datos de bobinado original', 'Retiro de bobinas y limpieza del núcleo', 'Prueba de pérdidas en el núcleo', 'Bobinado', 'Impregnación y horneado', 'Prueba de aislación y surge', 'Prueba de alto potencial'],
+    reductores: ['Desarme e inspección de engranajes', 'Medición de juegos y holguras', 'Cambio de rodamientos y retenes', 'Lubricación según especificación', 'Prueba en vacío'],
+    ventiladores: ['Inspección de rodete y carcasa', 'Cambio de rodamientos', 'Balanceo dinámico del rodete', 'Mantención del motor', 'Prueba de funcionamiento'],
+    mecanica: ['Revisión de plano o muestra', 'Mecanizado', 'Tratamiento o terminación', 'Control dimensional'],
+    vibraciones: ['Definición de puntos de medición', 'Medición en operación', 'Análisis espectral', 'Diagnóstico y recomendaciones'],
+    balanceo: ['Medición de vibración inicial', 'Balanceo en uno o dos planos', 'Corrección de masas', 'Medición final'],
+    alineacion: ['Corrección de pie cojo', 'Medición de desalineamiento', 'Alineación con calzas', 'Medición final'],
+    ensayos: ['Resistencia de aislación e índice de polarización', 'Resistencia óhmica de bobinados', 'Prueba de surge', 'Prueba de alto potencial'],
+    automatizacion: ['Levantamiento en terreno', 'Diseño y planos', 'Armado de tablero', 'Programación', 'Puesta en marcha y capacitación'],
+    terreno: ['Análisis de riesgos y permisos', 'Desmontaje', 'Traslado', 'Montaje y alineación', 'Puesta en marcha']
+  };
+
+  var PARAMS = ['Resistencia de aislación', 'Índice de polarización', 'Resistencia óhmica', 'Corriente de vacío', 'Vibración global', 'Temperatura de rodamiento', 'Caudal', 'Presión', 'Tensión de prueba', 'Desalineamiento paralelo'];
+  var UNITS = ['MΩ', '', 'Ω', 'A', 'mm/s', '°C', 'l/s', 'bar', 'kV', 'mm'];
+
+  var FLOW = ['solicitada', 'asignada', 'diagnostico', 'cotizacion', 'aprobacion', 'ejecucion', 'revision', 'despacho', 'coordinado', 'entregada', 'cerrada'];
+  var ST = {
+    solicitada: { l: 'Nueva solicitud', who: 'jefe', short: 'Solicitud' },
+    asignada: { l: 'Asignada', who: 'tecnico', short: 'Asignación' },
+    diagnostico: { l: 'En diagnóstico', who: 'tecnico', short: 'Diagnóstico' },
+    cotizacion: { l: 'Cotización en preparación', who: 'jefe', short: 'Cotización' },
+    aprobacion: { l: 'Esperando aprobación', who: 'cliente', short: 'Aprobación' },
+    ejecucion: { l: 'En ejecución', who: 'tecnico', short: 'Ejecución' },
+    revision: { l: 'Control de calidad', who: 'jefe', short: 'Control de calidad' },
+    despacho: { l: 'Lista para entrega', who: 'cliente', short: 'Lista' },
+    coordinado: { l: 'Entrega coordinada', who: 'jefe', short: 'Coordinación' },
+    entregada: { l: 'Entregada', who: 'cliente', short: 'Entrega' },
+    cerrada: { l: 'Cerrada', who: null, short: 'Cierre' },
+    rechazada: { l: 'Rechazada', who: null, short: 'Rechazada' },
+    cancelada: { l: 'Cancelada', who: null, short: 'Cancelada' }
+  };
+
+  var DAY = 864e5;
+  function ago(d, h) { return new Date(Date.now() - d * DAY + (h || 0) * 36e5).toISOString(); }
+
+  function seed() {
+    var clientes = [
+      { id: 'c1', nombre: 'Sanitaria Pehuén S.A.', rut: '96.000.001-1', sector: 'Sanitarias', direccion: 'Av. Los Aromos 1200, Maipú', contacto: 'Andrea Soto' },
+      { id: 'c2', nombre: 'Minera Cerro Alto SpA', rut: '76.000.002-2', sector: 'Minería', direccion: 'Faena Cerro Alto, km 32 Ruta B-55, Antofagasta', contacto: 'Felipe Araya' },
+      { id: 'c3', nombre: 'Alimentos Lircay S.A.', rut: '96.000.003-3', sector: 'Industria', direccion: 'Camino Lo Pinto 450, Colina', contacto: 'Camila Herrera' }
+    ];
+    var users = [
+      { id: 'u1', nombre: 'Patricio Rojas', rol: 'jefe', cargo: 'Jefe de operaciones', email: 'operaciones@serteacom.cl' },
+      { id: 't1', nombre: 'Luis Contreras', rol: 'tecnico', cargo: 'Técnico bobinador', esp: 'Motores y bobinado', email: 'lcontreras@serteacom.cl' },
+      { id: 't2', nombre: 'Marcela Fuentes', rol: 'tecnico', cargo: 'Técnica de predictivo', esp: 'Vibraciones, balanceo y alineación', email: 'mfuentes@serteacom.cl' },
+      { id: 't3', nombre: 'Jorge Vidal', rol: 'tecnico', cargo: 'Técnico mecánico', esp: 'Bombas, reductores y terreno', email: 'jvidal@serteacom.cl' },
+      { id: 'k1', nombre: 'Andrea Soto', rol: 'cliente', clienteId: 'c1', cargo: 'Jefa de mantención', email: 'andrea.soto@pehuen.example' },
+      { id: 'k2', nombre: 'Felipe Araya', rol: 'cliente', clienteId: 'c2', cargo: 'Supervisor de planta', email: 'faraya@cerroalto.example' },
+      { id: 'k3', nombre: 'Camila Herrera', rol: 'cliente', clienteId: 'c3', cargo: 'Jefa de ingeniería', email: 'cherrera@lircay.example' }
+    ];
+    var equipos = [
+      { id: 'e1', clienteId: 'c1', tipo: 'Bomba sumergible', marca: 'Marca A', modelo: 'SUB-450', serie: 'SA-88231', potencia: '45 kW', tension: '380 V', tag: 'PE-03-B1', ubicacion: 'Planta elevadora La Farfana' },
+      { id: 'e2', clienteId: 'c1', tipo: 'Bomba sumergible', marca: 'Marca A', modelo: 'SUB-300', serie: 'SA-77410', potencia: '30 kW', tension: '380 V', tag: 'PZ-12', ubicacion: 'Pozo de captación 12' },
+      { id: 'e3', clienteId: 'c1', tipo: 'Motor eléctrico', marca: 'Marca B', modelo: 'M4-250', serie: 'MB-55012', potencia: '110 kW', tension: '380 V', tag: 'EB-01-M2', ubicacion: 'Estación de bombeo 1' },
+      { id: 'e4', clienteId: 'c2', tipo: 'Motor eléctrico', marca: 'Marca C', modelo: 'HV-800', serie: 'MC-20991', potencia: '800 kW', tension: '6,6 kV', tag: 'MO-CH-02', ubicacion: 'Chancado secundario' },
+      { id: 'e5', clienteId: 'c2', tipo: 'Bomba de drenaje', marca: 'Marca D', modelo: 'DR-150', serie: 'DD-41007', potencia: '75 kW', tension: '690 V', tag: 'BD-RJ-05', ubicacion: 'Rajo, nivel 2.980' },
+      { id: 'e6', clienteId: 'c2', tipo: 'Reductor', marca: 'Marca E', modelo: 'PL-3', serie: 'RE-90155', potencia: '—', tension: '—', tag: 'RD-CT-11', ubicacion: 'Correa transportadora 11' },
+      { id: 'e7', clienteId: 'c3', tipo: 'Ventilador centrífugo', marca: 'Marca F', modelo: 'VC-900', serie: 'VF-33104', potencia: '55 kW', tension: '380 V', tag: 'VE-SEC-01', ubicacion: 'Línea de secado' },
+      { id: 'e8', clienteId: 'c3', tipo: 'Motorreductor', marca: 'Marca G', modelo: 'MR-75', serie: 'MG-10822', potencia: '7,5 kW', tension: '380 V', tag: 'MR-L2-04', ubicacion: 'Línea de envasado 2' }
+    ];
+
+    var ots = [];
+    var n = 131;
+    function H(ot, d, u, a, det) { ot.historial.push({ fecha: ago(d), user: u, accion: a, detalle: det || '' }); }
+
+    // Crea una OT en un estado dado y rellena coherentemente las etapas ya pasadas
+    function mk(o) {
+      var idx = FLOW.indexOf(o.estado);
+      var base = o.dias;
+      var ot = {
+        id: 'OT-2026-' + String(n++).padStart(4, '0'), clienteId: o.c, solicitanteId: o.k, equipoId: o.e, servicio: o.s,
+        modalidad: o.mod || 'taller', prioridad: o.p || 'normal', falla: o.falla, fechaRequerida: ago(base - (o.req || 15)),
+        ocCliente: '', adjuntos: o.adj || [], estado: o.estado, tecnicoId: idx >= 1 ? o.t : null, creada: ago(base),
+        fechas: { solicitada: ago(base) }, plazoCompromiso: null, diagnostico: null, mediciones: [], repuestos: [], horas: [],
+        checklist: (CHECK[o.s] || []).map(function (i) { return { item: i, ok: false }; }), avance: 0, avances: [], fotos: [],
+        cotizacion: null, qa: null, despacho: null, evaluacion: null, mensajes: [], historial: [], garantiaHasta: null
+      };
+      H(ot, base, o.k, 'Solicitud creada', 'Servicio: ' + svc(o.s));
+      var step = Math.max(base / (idx + 1.5), 0.4);
+      var d = base;
+      function next() { d = Math.max(d - step, 0.05); return d; }
+      if (idx >= 1) { next(); ot.fechas.asignada = ago(d); H(ot, d, 'u1', 'Solicitud aceptada y asignada', 'Técnico: ' + uname(o.t)); }
+      if (idx >= 2) { next(); ot.fechas.diagnostico = ago(d); H(ot, d, o.t, 'Equipo recibido e inicio de diagnóstico', ot.modalidad === 'taller' ? 'Equipo recibido en taller' : 'Visita en terreno'); }
+      if (idx >= 3) {
+        next(); ot.fechas.cotizacion = ago(d);
+        ot.diagnostico = { texto: o.diag || 'Desgaste en rodamientos y sellos; aislación bajo el mínimo recomendado.', causa: o.causa || 'Ingreso de humedad por sello mecánico dañado.', recomendacion: 'Cambio de sellos y rodamientos, secado y barnizado del bobinado.', fecha: ago(d), user: o.t };
+        ot.mediciones.push({ param: 'Resistencia de aislación', valor: '0,8', unidad: 'MΩ', etapa: 'Inicial', fecha: ago(d), user: o.t });
+        ot.mediciones.push({ param: 'Vibración global', valor: '7,9', unidad: 'mm/s', etapa: 'Inicial', fecha: ago(d), user: o.t });
+        ot.repuestos.push({ desc: 'Sello mecánico', cant: 1, fecha: ago(d), user: o.t, tipo: 'estimado' }, { desc: 'Rodamiento 6312', cant: 2, fecha: ago(d), user: o.t, tipo: 'estimado' });
+        ot.horas.push({ tecId: o.t, fecha: ago(d), horas: 3, nota: 'Diagnóstico' });
+        H(ot, d, o.t, 'Diagnóstico enviado al jefe de operaciones', ot.diagnostico.texto);
+      }
+      if (idx >= 4) {
+        next(); ot.fechas.aprobacion = ago(d);
+        ot.cotizacion = { items: [{ desc: 'Mano de obra de reparación', cant: 1, precio: o.mo || 680000 }, { desc: 'Sello mecánico', cant: 1, precio: 185000 }, { desc: 'Rodamiento 6312', cant: 2, precio: 42000 }], plazoDias: o.plazo || 7, garantiaMeses: 6, validez: 15, nota: '', fecha: ago(d), numero: 'COT-' + ot.id.slice(-4) };
+        H(ot, d, 'u1', 'Cotización enviada al cliente', ot.cotizacion.numero + ' · ' + money(total(ot.cotizacion)));
+        H(ot, d, 'u1', 'Correo enviado', 'Aviso de cotización a ' + uemail(o.k));
+      }
+      if (idx >= 5) {
+        next(); ot.fechas.ejecucion = ago(d); ot.ocCliente = 'OC-' + (4500 + n);
+        ot.cotizacion.respuesta = { aprobada: true, fecha: ago(d), user: o.k, oc: ot.ocCliente };
+        ot.plazoCompromiso = new Date(Date.now() - d * DAY + ot.cotizacion.plazoDias * DAY).toISOString();
+        H(ot, d, o.k, 'Cotización aprobada por el cliente', 'Orden de compra ' + ot.ocCliente);
+        var pct = idx === 5 ? (o.avance || 60) : 100;
+        var done = Math.round(ot.checklist.length * pct / 100);
+        ot.checklist.forEach(function (c, i) { c.ok = i < done; });
+        ot.avance = pct;
+        ot.avances.push({ fecha: ago(d - step * 0.4), pct: Math.min(pct, 40), nota: 'Desarme e inspección completados.', user: o.t });
+        if (pct > 40) ot.avances.push({ fecha: ago(d - step * 0.7), pct: pct, nota: pct === 100 ? 'Trabajo terminado; pruebas finales conformes.' : 'Cambio de componentes en curso.', user: o.t });
+        ot.horas.push({ tecId: o.t, fecha: ago(d - step * 0.5), horas: 8, nota: 'Reparación' });
+        ot.fotos.push({ nombre: 'recepcion_placa.jpg', fecha: ago(d), user: o.t }, { nombre: 'desarme_rodamiento.jpg', fecha: ago(d), user: o.t });
+        H(ot, d - step * 0.4, o.t, 'Avance registrado', '40%');
+      }
+      if (idx >= 6) {
+        next(); ot.fechas.revision = ago(d);
+        ot.repuestos.push({ desc: 'Sello mecánico', cant: 1, fecha: ago(d), user: o.t, tipo: 'usado' }, { desc: 'Rodamiento 6312', cant: 2, fecha: ago(d), user: o.t, tipo: 'usado' });
+        ot.mediciones.push({ param: 'Resistencia de aislación', valor: '1.250', unidad: 'MΩ', etapa: 'Final', fecha: ago(d), user: o.t });
+        ot.mediciones.push({ param: 'Vibración global', valor: '1,6', unidad: 'mm/s', etapa: 'Final', fecha: ago(d), user: o.t });
+        H(ot, d, o.t, 'Trabajo enviado a control de calidad', 'Avance 100%');
+      }
+      if (idx >= 7) {
+        next(); ot.fechas.despacho = ago(d);
+        ot.qa = { resultado: 'aprobado', obs: 'Pruebas finales conformes. Informe técnico revisado.', fecha: ago(d), user: 'u1' };
+        H(ot, d, 'u1', 'Control de calidad aprobado', ot.qa.obs);
+        H(ot, d, 'u1', 'Cliente notificado: equipo listo para entrega', 'Correo a ' + uemail(o.k));
+      }
+      if (idx >= 8) {
+        next(); ot.fechas.coordinado = ago(d);
+        ot.despacho = { tipo: 'despacho', fechaPropuesta: ago(d - 2), direccion: client(o.c).direccion, contacto: uname(o.k) + ' · +56 9 0000 0000', user: o.k, fecha: ago(d) };
+        H(ot, d, o.k, 'Entrega coordinada por el cliente', 'Despacho a ' + ot.despacho.direccion);
+      }
+      if (idx >= 9) {
+        next(); ot.fechas.entregada = ago(d);
+        ot.despacho.guia = 'GD-' + (88000 + n); ot.despacho.transportista = 'Transporte propio'; ot.despacho.fechaEntrega = ago(d);
+        H(ot, d, 'u1', 'Equipo despachado', 'Guía de despacho ' + ot.despacho.guia);
+      }
+      if (idx >= 10) {
+        next(); ot.fechas.cerrada = ago(d);
+        ot.evaluacion = { nota: o.nota || 5, comentario: o.com || 'Buen servicio, dentro de plazo.', fecha: ago(d) };
+        ot.garantiaHasta = new Date(Date.now() - d * DAY + 182 * DAY).toISOString();
+        H(ot, d, o.k, 'Recepción conforme y cierre', 'Evaluación: ' + ot.evaluacion.nota + '/5');
+      }
+      (o.msgs || []).forEach(function (m) { ot.mensajes.push({ user: m[0], texto: m[1], interno: !!m[2], fecha: ago(m[3]) }); });
+      ots.push(ot);
+      return ot;
+    }
+    function svc(k) { return SERVICIOS.filter(function (s) { return s.k === k; })[0].t; }
+    function uname(id) { return users.filter(function (u) { return u.id === id; })[0].nombre; }
+    function uemail(id) { return users.filter(function (u) { return u.id === id; })[0].email; }
+    function client(id) { return clientes.filter(function (c) { return c.id === id; })[0]; }
+    function total(c) { return c.items.reduce(function (a, i) { return a + i.cant * i.precio; }, 0) * 1.19; }
+    function money(v) { return '$' + Math.round(v).toLocaleString('es-CL'); }
+
+    mk({ c: 'c3', k: 'k3', e: 'e8', s: 'reductores', estado: 'cerrada', t: 't3', dias: 58, falla: 'Ruido y temperatura alta en el reductor.', nota: 5 });
+    mk({ c: 'c1', k: 'k1', e: 'e2', s: 'bombas', estado: 'cerrada', t: 't3', dias: 45, falla: 'Bomba no parte; protección térmica actúa.', nota: 4, com: 'Buen trabajo, se demoró un día más de lo comprometido.' });
+    mk({ c: 'c2', k: 'k2', e: 'e5', s: 'bombas', estado: 'entregada', t: 't3', dias: 20, p: 'alta', falla: 'Baja de caudal y vibración en bomba de drenaje.' });
+    mk({ c: 'c1', k: 'k1', e: 'e3', s: 'motores', estado: 'coordinado', t: 't1', dias: 16, falla: 'Motor con aislación baja tras inundación de sala.' });
+    mk({ c: 'c3', k: 'k3', e: 'e7', s: 'ventiladores', estado: 'despacho', t: 't2', dias: 12, falla: 'Vibración excesiva en ventilador de secado.' });
+    mk({ c: 'c2', k: 'k2', e: 'e4', s: 'bobinado', estado: 'revision', t: 't1', dias: 14, p: 'critica', mo: 4200000, plazo: 12, falla: 'Falla a tierra en motor de media tensión de chancado.', msgs: [['k2', '¿Podemos tener el motor antes del 20? Tenemos detención programada.', false, 9], ['u1', 'Estamos priorizando su motor; le confirmamos fecha tras las pruebas finales.', false, 8.5], ['t1', 'Ojo: surge test con leve asimetría en fase W, revisar antes de entregar.', true, 2]] });
+    mk({ c: 'c1', k: 'k1', e: 'e1', s: 'bombas', estado: 'ejecucion', t: 't3', dias: 9, avance: 55, falla: 'Ingreso de agua al motor de la bomba; protección de humedad activa.' });
+    mk({ c: 'c3', k: 'k3', e: 'e8', s: 'motores', estado: 'aprobacion', t: 't1', dias: 6, falla: 'Motor del motorreductor se calienta.', mo: 320000 });
+    mk({ c: 'c2', k: 'k2', e: 'e6', s: 'reductores', estado: 'cotizacion', t: 't3', dias: 5, falla: 'Fuga de aceite y ruido en reductor de correa 11.' });
+    mk({ c: 'c1', k: 'k1', e: 'e2', s: 'vibraciones', mod: 'terreno', estado: 'diagnostico', t: 't2', dias: 3, falla: 'Solicitamos ruta de vibraciones en pozos de captación.' });
+    mk({ c: 'c2', k: 'k2', e: 'e4', s: 'ensayos', mod: 'terreno', estado: 'asignada', t: 't1', dias: 1.5, falla: 'Ensayos eléctricos preventivos al motor de respaldo.' });
+    mk({ c: 'c3', k: 'k3', e: 'e7', s: 'alineacion', mod: 'terreno', estado: 'solicitada', dias: 0.6, p: 'alta', falla: 'Alineación del conjunto motor-ventilador después de cambio de base.', adj: ['foto_base_nueva.jpg'] });
+    mk({ c: 'c1', k: 'k1', e: 'e3', s: 'balanceo', estado: 'solicitada', dias: 0.2, falla: 'Vibración en motor tras cambio de acoplamiento.' });
+
+    var notifs = [
+      { id: 'n1', to: 'u1', otId: ots[11].id, texto: 'Nueva solicitud de Alimentos Lircay S.A.', fecha: ago(0.6), leida: false },
+      { id: 'n2', to: 'u1', otId: ots[12].id, texto: 'Nueva solicitud de Sanitaria Pehuén S.A.', fecha: ago(0.2), leida: false },
+      { id: 'n3', to: 'u1', otId: ots[5].id, texto: 'Trabajo enviado a control de calidad', fecha: ago(1), leida: false },
+      { id: 'n4', to: 't1', otId: ots[10].id, texto: 'Se le asignó una nueva orden de trabajo', fecha: ago(1.2), leida: false },
+      { id: 'n5', to: 'k3', otId: ots[7].id, texto: 'Tiene una cotización por aprobar', fecha: ago(2), leida: false },
+      { id: 'n6', to: 'k3', otId: ots[4].id, texto: 'Su equipo está listo para entrega. Coordine el despacho.', fecha: ago(1.5), leida: false },
+      { id: 'n7', to: 'k2', otId: ots[2].id, texto: 'Su equipo fue despachado', fecha: ago(1), leida: false }
+    ];
+    return { v: 1, clientes: clientes, users: users, equipos: equipos, ots: ots, notifs: notifs, seq: n, creado: new Date().toISOString() };
+  }
+
+  return { SERVICIOS: SERVICIOS, CHECK: CHECK, PARAMS: PARAMS, UNITS: UNITS, FLOW: FLOW, ST: ST, seed: seed };
+})();
