@@ -662,7 +662,7 @@
     // marcar notificaciones de esta OT como leídas
     DB.notifs.forEach(function (n) { if (n.to === ME.id && n.otId === id) n.leida = true; }); save();
     var e = eq(o.equipoId), c = cli(o.clienteId);
-    var tabs = [['resumen', 'Resumen y diagnóstico']].concat(isCli() ? [] : [['trabajo', 'Trabajo técnico']], [['cotizacion', 'Cotización'], ['entrega', isCli() ? 'Entrega' : 'Calidad y entrega'], ['mensajes', 'Mensajes (' + o.mensajes.filter(function (m) { return ME.rol !== 'cliente' || !m.interno; }).length + ')'], ['historial', 'Trazabilidad']]);
+    var tabs = [['resumen', 'Resumen y diagnóstico'], ['cotizacion', 'Cotización']].concat(isCli() ? [] : [['trabajo', 'Trabajo técnico']], [['entrega', isCli() ? 'Entrega' : 'Calidad y entrega'], ['mensajes', 'Mensajes (' + o.mensajes.filter(function (m) { return ME.rol !== 'cliente' || !m.interno; }).length + ')'], ['historial', 'Trazabilidad']]);
     var tab = UI.tab[id] || 'resumen';
     if (isCli() && tab === 'trabajo') tab = 'resumen';
     var report = (ME.rol !== 'cliente' && stIdx(o) >= 5) || stIdx(o) >= 7;
