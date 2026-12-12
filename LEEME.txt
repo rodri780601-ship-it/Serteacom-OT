@@ -30,8 +30,11 @@ PERFILES
   del despacho, clientes, técnicos y bitácora completa.
 - Técnico: solo ve sus órdenes. Registra recepción, diagnóstico, tareas, mediciones, repuestos,
   horas, fotos y avance, y envía el trabajo a control de calidad.
-- Cliente: crea solicitudes, aprueba o rechaza cotizaciones, sigue el avance, coordina la entrega,
-  confirma la recepción, evalúa el servicio y ve el historial de cada equipo.
+- Cliente: crea solicitudes, aprueba o rechaza cotizaciones, coordina la entrega, confirma la
+  recepción, evalúa el servicio y ve el historial de cada equipo. Ve un flujo simplificado de 7 etapas:
+  Solicitud → Diagnóstico y cotización → Aprobación → Ejecución → Coordinación → Entrega → Cierre.
+  No ve el porcentaje de avance, las tareas, las horas ni el control de calidad (mientras el equipo
+  está en control de calidad, el cliente lo sigue viendo «En ejecución»).
 
 FLUJO DE UNA ORDEN
 Nueva solicitud → Asignada → En diagnóstico → Cotización en preparación → Esperando aprobación →

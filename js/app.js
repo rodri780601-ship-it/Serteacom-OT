@@ -33,7 +33,25 @@
   function rolName(r) { return { jefe: 'Jefe de operaciones', tecnico: 'Técnico', cliente: 'Cliente' }[r] || ''; }
   function active(o) { return ['cerrada', 'rechazada', 'cancelada'].indexOf(o.estado) < 0; }
   function stIdx(o) { return C.FLOW.indexOf(o.estado); }
-  function badge(st) { return '<span class="badge st-' + st + '">' + esc(C.ST[st].l) + '</span>'; }
+  // El cliente ve un flujo simplificado: no ve el avance interno ni el control de calidad
+  var CLI_FLOW = [
+    { k: 'solicitud', l: 'Solicitud recibida', short: 'Solicitud', st: ['solicitada', 'asignada'] },
+    { k: 'diagcot', l: 'Diagnóstico y cotización', short: 'Diagnóstico y cotización', st: ['diagnostico', 'cotizacion'] },
+    { k: 'aprobacion', l: 'Esperando su aprobación', short: 'Aprobación', st: ['aprobacion'] },
+    { k: 'ejecucion', l: 'En ejecución', short: 'Ejecución', st: ['ejecucion', 'revision'] },
+    { k: 'coordinacion', l: 'Coordinación de entrega', short: 'Coordinación', st: ['despacho', 'coordinado'] },
+    { k: 'entrega', l: 'Entregada', short: 'Entrega', st: ['entregada'] },
+    { k: 'cierre', l: 'Cerrada', short: 'Cierre', st: ['cerrada'] }
+  ];
+  function isCli() { return ME && ME.rol === 'cliente'; }
+  function cliStage(st) { for (var i = 0; i < CLI_FLOW.length; i++) if (CLI_FLOW[i].st.indexOf(st) >= 0) return i; return -1; }
+  function badge(st) {
+    var c = isCli() ? cliStage(st) : -1;
+    if (c >= 0) return '<span class="badge st-' + CLI_FLOW[c].st[0] + '">' + esc(CLI_FLOW[c].l) + '</span>';
+    return '<span class="badge st-' + st + '">' + esc(C.ST[st].l) + '</span>';
+  }
+  // Acciones de la trazabilidad que el cliente no ve (trabajo interno, avance y calidad)
+  var CLI_HIDE = /^(Avance|Tarea|Medición|Horas|Repuesto|Fotos|Trabajo enviado a control|Control de calidad|Devuelto al técnico|Orden reasignada)/;
   function prio(p) { return '<span class="prio prio-' + p + '">' + { normal: 'Normal', alta: 'Alta', critica: 'Crítica' }[p] + '</span>'; }
   function eqName(e) { return esc(e.tipo + ' ' + e.marca + ' ' + e.modelo); }
 
@@ -116,6 +134,7 @@
   }
   function waitingFor(o) {
     var w = C.ST[o.estado].who;
+    if (isCli() && o.estado === 'revision') return 'Técnico: ' + user(o.tecnicoId).nombre;
     if (w === 'jefe') return 'Jefe de operaciones';
     if (w === 'tecnico') return 'Técnico: ' + user(o.tecnicoId).nombre;
     if (w === 'cliente') return 'Cliente: ' + cli(o.clienteId).nombre;
@@ -250,7 +269,6 @@
       var p = Math.max(0, Math.min(100, num(f.pct)));
       o.avance = p; o.avances.push({ fecha: nowISO(), pct: p, nota: f.nota || '', user: ME.id });
       log(o, 'Avance registrado', p + '%' + (f.nota ? ' · ' + f.nota : ''));
-      if (f.visible) notify(clientUsers(o.clienteId), o, 'Avance de ' + o.id + ': ' + p + '%');
       return 'Avance registrado.';
     },
     medicion: function (o, f) {
@@ -423,7 +441,7 @@
       return '<tr class="click" data-href="#/ot/' + o.id + '" tabindex="0"><td class="nowrap"><strong>' + o.id + '</strong>' + (turn ? '<span class="sub turn">Requiere su acción</span>' : '') + '</td>' +
         '<td>' + eqName(e) + '<span class="sub">' + esc(svc(o.servicio)) + ' · ' + (o.modalidad === 'taller' ? 'Taller' : 'Terreno') + '</span></td>' +
         (showCli ? '<td>' + esc(cli(o.clienteId).nombre) + '<span class="sub">' + esc(e.tag) + '</span></td>' : '<td>' + esc(e.tag) + '<span class="sub">' + esc(e.ubicacion) + '</span></td>') +
-        '<td>' + badge(o.estado) + (o.estado === 'ejecucion' ? '<span class="sub">Avance ' + o.avance + '%</span>' : '') + '</td>' +
+        '<td>' + badge(o.estado) + (o.estado === 'ejecucion' && !isCli() ? '<span class="sub">Avance ' + o.avance + '%</span>' : '') + '</td>' +
         (showTec ? '<td>' + (o.tecnicoId ? esc(user(o.tecnicoId).nombre) : '<span class="muted">Sin asignar</span>') + '</td>' : '') +
         '<td>' + prio(o.prioridad) + '</td><td>' + slaHtml(o) + '</td><td class="nowrap muted small">' + rel(new Date(lastUpd(o)).toISOString()) + '</td></tr>';
     }).join('');
@@ -495,14 +513,14 @@
 
   function layout(inner) {
     var route = location.hash.replace(/^#/, '') || '/';
-    var unread = DB.notifs.filter(function (n) { return n.to === ME.id && !n.leida; });
+    var unread = DB.notifs.filter(function (n) { return n.to === ME.id && !n.leida && !(isCli() && /^Avance de/.test(n.texto)); });
     var nav = navItems().map(function (n) {
       if (n.length === 1) return '<div class="nav-sec">' + n[0] + '</div>';
       var on = (n[0] === '#/' && route === '/') || (n[0] !== '#/' && route.indexOf(n[0].slice(1)) === 0);
       return '<a href="' + n[0] + '" class="' + (on ? 'on' : '') + '"' + (on ? ' aria-current="page"' : '') + '><span>' + n[1] + '</span>' + (n[2] ? '<span class="count">' + n[2] + '</span>' : '') + '</a>';
     }).join('');
     var notif = UI.notif ? '<div class="drop" role="dialog" aria-label="Notificaciones"><div class="panel-head" style="padding:12px 16px;margin:0;border-bottom:1px solid var(--line)"><strong>Notificaciones</strong><button class="btn btn-g btn-sm" data-act="readall">Marcar todas como leídas</button></div>' +
-      (DB.notifs.filter(function (n) { return n.to === ME.id; }).sort(function (a, b) { return b.fecha < a.fecha ? -1 : 1; }).slice(0, 12).map(function (n) {
+      (DB.notifs.filter(function (n) { return n.to === ME.id && !(isCli() && /^Avance de/.test(n.texto)); }).sort(function (a, b) { return b.fecha < a.fecha ? -1 : 1; }).slice(0, 12).map(function (n) {
         return '<a class="item ' + (n.leida ? '' : 'unread') + '" href="' + (n.otId ? '#/ot/' + n.otId : '#/') + '" data-notif="' + n.id + '"><strong>' + esc(n.texto) + '</strong><br><span class="muted small">' + (n.otId || '') + ' · ' + rel(n.fecha) + '</span></a>';
       }).join('') || '<div class="empty">Sin notificaciones.</div>') + '</div>' : '';
     return '<div class="layout"><aside class="sidebar"><a href="#/" class="brand"><span class="brand-mark">' + GEAR + '</span><span><b>SERTEACOM</b><small>Trazabilidad OT</small></span></a>' +
@@ -555,7 +573,7 @@
     }
     return head('Hola, ' + esc(ME.nombre.split(' ')[0]), esc(cli(ME.clienteId).nombre) + ' · Siga el estado de sus trabajos con Serteacom.', '<a class="btn btn-p" href="#/nueva">Nueva solicitud</a>') +
       '<div class="grid" style="--min:180px;margin-bottom:18px">' + kpi(act.length, 'Trabajos en curso') + kpi(list.filter(function (o) { return o.estado === 'aprobacion'; }).length, 'Cotizaciones por aprobar', 'or') +
-      kpi(list.filter(function (o) { return o.estado === 'despacho'; }).length, 'Equipos listos para entrega', 'ok') + kpi(list.filter(function (o) { return o.estado === 'cerrada'; }).length, 'Trabajos cerrados') + '</div>' +
+      kpi(list.filter(function (o) { return o.estado === 'despacho'; }).length, 'Entregas por coordinar', 'ok') + kpi(list.filter(function (o) { return o.estado === 'cerrada'; }).length, 'Trabajos cerrados') + '</div>' +
       (turn.length ? '<section class="panel" style="margin-bottom:18px;border-color:var(--orange)"><div class="panel-head"><h2>Requieren su respuesta</h2></div>' + otTable(turn) + '</section>' : '') +
       '<section class="panel"><div class="panel-head"><h2>Sus trabajos en curso</h2><a href="#/ordenes" class="small">Ver historial completo →</a></div>' + otTable(act, { empty: 'No tiene trabajos en curso. <a href="#/nueva">Crear una solicitud</a>.' }) + '</section>';
   }
@@ -565,7 +583,8 @@
     var q = UI.f.q.toLowerCase();
     return visibleOTs().filter(function (o) {
       if (UI.f.estado === 'activas' && !active(o)) return false;
-      if (UI.f.estado && UI.f.estado !== 'activas' && o.estado !== UI.f.estado) return false;
+      if (UI.f.estado && UI.f.estado.indexOf('g:') === 0) { var g = CLI_FLOW.filter(function (x) { return 'g:' + x.k === UI.f.estado; })[0]; if (!g || g.st.indexOf(o.estado) < 0) return false; }
+      else if (UI.f.estado && UI.f.estado !== 'activas' && o.estado !== UI.f.estado) return false;
       if (UI.f.cliente && o.clienteId !== UI.f.cliente) return false;
       if (UI.f.tecnico && o.tecnicoId !== UI.f.tecnico) return false;
       if (q) { var e = eq(o.equipoId); if ((o.id + ' ' + e.tipo + ' ' + e.marca + ' ' + e.modelo + ' ' + e.serie + ' ' + e.tag + ' ' + cli(o.clienteId).nombre + ' ' + svc(o.servicio) + ' ' + o.ocCliente).toLowerCase().indexOf(q) < 0) return false; }
@@ -575,7 +594,7 @@
   function viewList() {
     var list = filtered();
     var sel = function (name, opts, val, label) { return '<label class="sr" for="f-' + name + '">' + label + '</label><select id="f-' + name + '" data-filter="' + name + '">' + opts.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === val ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select>'; };
-    var states = [['', 'Todos los estados'], ['activas', 'Solo activas']].concat(C.FLOW.concat(['rechazada', 'cancelada']).map(function (s) { return [s, C.ST[s].l]; }));
+    var states = [['', 'Todos los estados'], ['activas', 'Solo activas']].concat(isCli() ? CLI_FLOW.map(function (g) { return ['g:' + g.k, g.l]; }).concat([['rechazada', 'Rechazada'], ['cancelada', 'Cancelada']]) : C.FLOW.concat(['rechazada', 'cancelada']).map(function (s) { return [s, C.ST[s].l]; }));
     var title = ME.rol === 'cliente' ? 'Mis solicitudes' : ME.rol === 'tecnico' ? 'Todas mis órdenes' : 'Órdenes de trabajo';
     return head(title, list.length + ' orden(es)' + (UI.f.q ? ' que coinciden con «' + esc(UI.f.q) + '»' : ''), (ME.rol !== 'tecnico' ? '<a class="btn btn-p" href="#/nueva">' + (ME.rol === 'cliente' ? 'Nueva solicitud' : 'Nueva orden') + '</a>' : '') + '<button class="btn btn-o" data-act="csv">Exportar CSV</button>') +
       '<section class="panel"><div class="filters">' + sel('estado', states, UI.f.estado, 'Estado') +
@@ -622,6 +641,14 @@
   // ---------- Detalle de OT
   function stepper(o) {
     if (o.estado === 'rechazada' || o.estado === 'cancelada') return '<div class="note bad">Esta orden fue ' + C.ST[o.estado].l.toLowerCase() + ' el ' + fmtD(o.fechas[o.estado]) + '.</div>';
+    if (isCli()) {
+      var ci = cliStage(o.estado);
+      return '<div class="stepper" aria-label="Etapas de su solicitud">' + CLI_FLOW.map(function (g, k) {
+        var cls = k < ci || o.estado === 'cerrada' ? 'done' : k === ci ? 'now' : '';
+        var f = o.fechas[g.st[0]] || o.fechas[g.st[1]];
+        return '<div class="step ' + cls + '"' + (k === ci ? ' aria-current="step"' : '') + '><span class="c">' + (cls === 'done' ? '✓' : k + 1) + '</span><span>' + g.short + '<small>' + (f && k <= ci ? fmtD(f).replace(/ de /g, ' ') : '') + '</small></span></div>';
+      }).join('') + '</div>';
+    }
     var i = stIdx(o);
     return '<div class="stepper" aria-label="Avance del proceso">' + C.FLOW.map(function (s, k) {
       var cls = k < i ? 'done' : k === i ? 'now' : '';
@@ -635,8 +662,9 @@
     // marcar notificaciones de esta OT como leídas
     DB.notifs.forEach(function (n) { if (n.to === ME.id && n.otId === id) n.leida = true; }); save();
     var e = eq(o.equipoId), c = cli(o.clienteId);
-    var tabs = [['resumen', 'Resumen'], ['trabajo', ME.rol === 'cliente' ? 'Avance' : 'Trabajo técnico'], ['cotizacion', 'Cotización'], ['entrega', 'Calidad y entrega'], ['mensajes', 'Mensajes (' + o.mensajes.filter(function (m) { return ME.rol !== 'cliente' || !m.interno; }).length + ')'], ['historial', 'Trazabilidad']];
+    var tabs = [['resumen', 'Resumen']].concat(isCli() ? [] : [['trabajo', 'Trabajo técnico']], [['cotizacion', 'Cotización'], ['entrega', isCli() ? 'Entrega' : 'Calidad y entrega'], ['mensajes', 'Mensajes (' + o.mensajes.filter(function (m) { return ME.rol !== 'cliente' || !m.interno; }).length + ')'], ['historial', 'Trazabilidad']]);
     var tab = UI.tab[id] || 'resumen';
+    if (isCli() && tab === 'trabajo') tab = 'resumen';
     var report = (ME.rol !== 'cliente' && stIdx(o) >= 5) || stIdx(o) >= 7;
     return '<div class="row no-print" style="margin-bottom:10px"><a href="#/ordenes" class="small">← Volver a órdenes</a></div>' +
       '<section class="ot-head"><div class="ot-title"><h1>' + o.id + '</h1>' + badge(o.estado) + prio(o.prioridad) + slaHtml(o) +
@@ -701,9 +729,9 @@
         var pend = o.checklist.filter(function (x) { return !x.ok; }).length;
         h = '<div class="action-panel"><h2>Ejecución del trabajo</h2>' + (o.qa && o.qa.resultado === 'devuelto' ? '<div class="note bad"><strong>Observación de calidad:</strong> ' + esc(o.qa.obs) + '</div>' : '') +
           '<div><div class="row" style="justify-content:space-between"><strong>Avance ' + o.avance + '%</strong><span class="small muted">' + (o.checklist.length - pend) + '/' + o.checklist.length + ' tareas</span></div><div class="progress"><span style="width:' + o.avance + '%"></span></div></div>' +
-          fForm('avance', o, '<label class="f"><span>Nuevo avance: <output id="pv">' + o.avance + '</output>%</span><input type="range" name="pct" min="0" max="100" step="5" value="' + o.avance + '" oninput="document.getElementById(\'pv\').value=this.value"></label><label class="f">Nota<input name="nota" placeholder="Qué se hizo"></label><label class="check"><input type="checkbox" name="visible" checked> Avisar al cliente</label><button class="btn btn-d btn-block">Registrar avance</button>') +
+          fForm('avance', o, '<label class="f"><span>Nuevo avance: <output id="pv">' + o.avance + '</output>%</span><input type="range" name="pct" min="0" max="100" step="5" value="' + o.avance + '" oninput="document.getElementById(\'pv\').value=this.value"></label><label class="f">Nota<input name="nota" placeholder="Qué se hizo"></label><button class="btn btn-d btn-block">Registrar avance</button>') +
           '<hr style="border:0;border-top:1px solid var(--line);width:100%">' + fForm('enviarQA', o, (pend ? '<label class="check"><input type="checkbox" name="confirma"> Las ' + pend + ' tareas sin marcar no aplican a este equipo</label>' : '') + '<label class="f">Comentario final<input name="nota"></label><button class="btn btn-p btn-block">Enviar a control de calidad</button>') + '</div>';
-      } else h = wait(r === 'cliente' ? 'Su equipo está en reparación. Avance actual: ' + o.avance + '%.' : 'El técnico está ejecutando el trabajo (' + o.avance + '%).');
+      } else h = wait(r === 'cliente' ? 'Su equipo está en reparación. Le avisaremos cuando esté listo para coordinar la entrega.' : 'El técnico está ejecutando el trabajo (' + o.avance + '%).');
     } else if (st === 'revision') {
       if (r === 'jefe') {
         var fin = o.mediciones.filter(function (m) { return m.etapa === 'Final'; }).length, hs = o.horas.reduce(function (a, x) { return a + x.horas; }, 0);
@@ -711,11 +739,11 @@
           '<a class="btn btn-o btn-sm" href="#/informe/' + o.id + '">Revisar informe técnico</a>' +
           fForm('aprobarQA', o, '<label class="f">Observaciones<textarea name="obs" style="min-height:60px" placeholder="Conforme."></textarea></label><button class="btn btn-p btn-block">Aprobar y avisar al cliente</button>') +
           '<details><summary class="small" style="font-size:14px">Devolver al técnico</summary>' + fForm('devolverQA', o, '<label class="f">Qué debe corregir <span class="req">*</span><textarea name="obs" required></textarea></label><button class="btn btn-bad btn-block">Devolver</button>') + '</details></div>';
-      } else h = wait(r === 'cliente' ? 'Su equipo está en control de calidad antes de la entrega.' : 'Operaciones está revisando el trabajo.');
+      } else h = wait(r === 'cliente' ? 'Su equipo está en reparación. Le avisaremos cuando esté listo para coordinar la entrega.' : 'Operaciones está revisando el trabajo.');
     } else if (st === 'despacho') {
       var coord = '<div class="radio-cards"><label><input type="radio" name="tipo" value="despacho" checked><span><strong>Despacho</strong><br><span class="hint">Serteacom lo lleva.</span></span></label><label><input type="radio" name="tipo" value="retiro"><span><strong>Retiro en taller</strong><br><span class="hint">Colina.</span></span></label></div>' +
         '<label class="f">Fecha <span class="req">*</span><input type="date" name="fecha" required value="' + new Date(Date.now() + 2 * DAY).toISOString().slice(0, 10) + '"></label><label class="f">Dirección de despacho<input name="direccion" value="' + esc(cli(o.clienteId).direccion) + '"></label><label class="f">Contacto que recibe<input name="contacto" value="' + esc(user(o.solicitanteId).nombre) + '"></label>';
-      if (r === 'cliente') h = '<div class="action-panel"><h2>Su equipo está listo</h2><p class="small">El control de calidad fue aprobado. Coordine la entrega.</p>' + fForm('coordinar', o, coord + '<button class="btn btn-p btn-block">Confirmar entrega</button>') + '</div>';
+      if (r === 'cliente') h = '<div class="action-panel"><h2>Su equipo está listo</h2><p class="small">El trabajo está terminado. Coordine la entrega.</p>' + fForm('coordinar', o, coord + '<button class="btn btn-p btn-block">Confirmar entrega</button>') + '</div>';
       else if (r === 'jefe') h = wait('El cliente fue notificado y debe coordinar la entrega.') + '<div class="row">' + fForm('reaviso', o, '<button class="btn btn-o btn-sm">Reenviar aviso al cliente</button>') + '</div><details class="panel"><summary class="small" style="font-size:14px">Registrar coordinación acordada por teléfono</summary>' + fForm('coordinar', o, coord + '<button class="btn btn-d btn-block">Registrar</button>') + '</details>';
       else h = wait('Esperando que el cliente coordine la entrega.');
     } else if (st === 'coordinado') {
@@ -740,7 +768,7 @@
     return '<div class="stack"><section><h3 style="margin-bottom:10px">Solicitud</h3><dl class="kv"><dt>Falla o trabajo</dt><dd>' + esc(o.falla) + '</dd><dt>Fecha requerida</dt><dd>' + fmtD(o.fechaRequerida) + '</dd><dt>Orden de compra</dt><dd>' + esc(o.ocCliente || '—') + '</dd><dt>Adjuntos</dt><dd>' + (o.adjuntos.length ? o.adjuntos.map(esc).join(', ') : '—') + '</dd></dl></section>' +
       '<section><h3 style="margin-bottom:10px">Equipo</h3><dl class="kv"><dt>Equipo</dt><dd>' + eqName(e) + '</dd><dt>Serie</dt><dd>' + esc(e.serie || '—') + '</dd><dt>Potencia / tensión</dt><dd>' + esc((e.potencia || '—') + ' / ' + (e.tension || '—')) + '</dd><dt>TAG / ubicación</dt><dd>' + esc((e.tag || '—') + ' · ' + (e.ubicacion || '—')) + '</dd><dt>Historial</dt><dd><a href="#/equipo/' + e.id + '">Ver ' + DB.ots.filter(function (x) { return x.equipoId === e.id; }).length + ' orden(es) de este equipo →</a></dd></dl></section>' +
       (showDiag ? '<section><h3 style="margin-bottom:10px">Diagnóstico</h3><dl class="kv"><dt>Diagnóstico</dt><dd>' + esc(o.diagnostico.texto) + '</dd><dt>Causa probable</dt><dd>' + esc(o.diagnostico.causa || '—') + '</dd><dt>Recomendación</dt><dd>' + esc(o.diagnostico.recomendacion || '—') + '</dd><dt>Registrado por</dt><dd>' + esc(user(o.diagnostico.user).nombre) + ' · ' + fmtDT(o.diagnostico.fecha) + '</dd></dl></section>' : '') +
-      (stIdx(o) >= 5 ? '<section><h3 style="margin-bottom:10px">Avance</h3><div class="progress" style="margin-bottom:10px"><span style="width:' + o.avance + '%"></span></div>' + avancesList(o) + '</section>' : '') + '</div>';
+      (stIdx(o) >= 5 && !isCli() ? '<section><h3 style="margin-bottom:10px">Avance</h3><div class="progress" style="margin-bottom:10px"><span style="width:' + o.avance + '%"></span></div>' + avancesList(o) + '</section>' : '') + '</div>';
   }
   function avancesList(o) {
     if (!o.avances.length) return '<p class="muted small">Sin avances registrados.</p>';
@@ -780,7 +808,7 @@
       '<dt>Respuesta del cliente</dt><dd>' + (r ? (r.aprobada ? '<span class="badge st-cerrada">Aprobada</span> ' : '<span class="badge st-rechazada">Rechazada</span> ') + fmtDT(r.fecha) + ' · ' + esc(user(r.user).nombre) + (r.oc ? ' · OC ' + esc(r.oc) : '') + (r.comentario ? '<br>«' + esc(r.comentario) + '»' : '') : 'Pendiente') + '</dd></dl></div>';
   }
   function tabEntrega(o) {
-    var h = '<div class="stack"><section><h3 style="margin-bottom:8px">Control de calidad</h3>' + (o.qa ? '<dl class="kv"><dt>Resultado</dt><dd>' + (o.qa.resultado === 'aprobado' ? 'Aprobado' : 'Devuelto al técnico') + '</dd><dt>Observaciones</dt><dd>' + esc(o.qa.obs) + '</dd><dt>Revisó</dt><dd>' + esc(user(o.qa.user).nombre) + ' · ' + fmtDT(o.qa.fecha) + '</dd></dl>' : '<p class="muted small">Pendiente.</p>') + '</section>';
+    var h = '<div class="stack">' + (isCli() ? '' : '<section><h3 style="margin-bottom:8px">Control de calidad</h3>') + (isCli() ? '' : o.qa ? '<dl class="kv"><dt>Resultado</dt><dd>' + (o.qa.resultado === 'aprobado' ? 'Aprobado' : 'Devuelto al técnico') + '</dd><dt>Observaciones</dt><dd>' + esc(o.qa.obs) + '</dd><dt>Revisó</dt><dd>' + esc(user(o.qa.user).nombre) + ' · ' + fmtDT(o.qa.fecha) + '</dd></dl>' : '<p class="muted small">Pendiente.</p>') + (isCli() ? '' : '</section>');
     h += '<section><h3 style="margin-bottom:8px">Entrega</h3>' + (o.despacho ? '<dl class="kv"><dt>Modalidad</dt><dd>' + (o.despacho.tipo === 'retiro' ? 'Retiro en taller' : 'Despacho') + '</dd><dt>Dirección</dt><dd>' + esc(o.despacho.direccion) + '</dd><dt>Fecha acordada</dt><dd>' + fmtD(o.despacho.fechaPropuesta) + '</dd><dt>Contacto</dt><dd>' + esc(o.despacho.contacto || '—') + '</dd><dt>Guía de despacho</dt><dd>' + esc(o.despacho.guia || '—') + '</dd><dt>Transportista</dt><dd>' + esc(o.despacho.transportista || '—') + '</dd><dt>Entregado</dt><dd>' + fmtD(o.despacho.fechaEntrega) + '</dd></dl>' : '<p class="muted small">Aún no coordinada.</p>') + '</section>';
     h += '<section><h3 style="margin-bottom:8px">Cierre y garantía</h3>' + (o.estado === 'cerrada' ? '<dl class="kv"><dt>Cerrada</dt><dd>' + fmtD(o.fechas.cerrada) + '</dd><dt>Garantía hasta</dt><dd>' + fmtD(o.garantiaHasta) + '</dd><dt>Evaluación</dt><dd>' + (o.evaluacion && o.evaluacion.nota ? o.evaluacion.nota + '/5' + (o.evaluacion.comentario ? ' · «' + esc(o.evaluacion.comentario) + '»' : '') : '—') + '</dd></dl>' : '<p class="muted small">Pendiente.</p>') + '</section></div>';
     return h;
@@ -791,7 +819,7 @@
       fForm('mensaje', o, '<label class="f">Mensaje<textarea name="texto" required style="min-height:70px"></textarea></label><div class="row" style="justify-content:space-between">' + (ME.rol !== 'cliente' ? '<label class="check"><input type="checkbox" name="interno"> Nota interna (el cliente no la ve)</label>' : '<span class="hint">Lo verán operaciones y el técnico asignado.</span>') + '<button class="btn btn-d">Enviar</button></div>') + '</div>';
   }
   function tabHist(o) {
-    return '<p class="muted small" style="margin-bottom:14px">Registro inalterable de cada acción sobre esta orden: quién, qué y cuándo.</p><ul class="timeline">' + o.historial.slice().reverse().map(function (h) {
+    return '<p class="muted small" style="margin-bottom:14px">Registro inalterable de cada acción sobre esta orden: quién, qué y cuándo.</p><ul class="timeline">' + o.historial.filter(function (h) { return !isCli() || !CLI_HIDE.test(h.accion); }).reverse().map(function (h) {
       var u = user(h.user);
       return '<li><span class="d ' + (u.rol === 'cliente' ? 'or' : '') + '"></span><div><strong>' + esc(h.accion) + '</strong>' + (h.detalle ? '<br><span class="small">' + esc(h.detalle) + '</span>' : '') + '<div class="when">' + esc(u.nombre) + ' (' + esc(u.rol === 'cliente' ? 'cliente' : rolName(u.rol).toLowerCase()) + ') · ' + fmtDT(h.fecha) + '</div></div></li>';
     }).join('') + '</ul>';
@@ -819,8 +847,8 @@
       }).join('') + '</tbody></table>' : '') +
       '<h2>Repuestos utilizados</h2>' + (o.repuestos.filter(function (x) { return x.tipo === 'usado'; }).length ? '<table><thead><tr><th>Repuesto</th><th>Cantidad</th></tr></thead><tbody>' + o.repuestos.filter(function (x) { return x.tipo === 'usado'; }).map(function (x) { return '<tr><td>' + esc(x.desc) + '</td><td>' + x.cant + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">—</p>') +
       '<h2>Registro fotográfico</h2>' + (o.fotos.length ? '<div class="thumbs">' + o.fotos.map(function (f) { return '<figure>' + (f.data ? '<img src="' + f.data + '" alt="' + esc(f.nombre) + '">' : '<span class="noimg">Foto</span>') + '<figcaption>' + esc(f.nombre) + '</figcaption></figure>'; }).join('') + '</div>' : '<p class="muted">—</p>') +
-      '<h2>Control de calidad y garantía</h2><dl class="kv"><dt>Control de calidad</dt><dd>' + (o.qa ? (o.qa.resultado === 'aprobado' ? 'Aprobado' : 'Con observaciones') + ' · ' + esc(o.qa.obs) : 'Pendiente') + '</dd><dt>Horas hombre</dt><dd>' + hs + ' h</dd><dt>Garantía</dt><dd>' + ((o.cotizacion && o.cotizacion.garantiaMeses) || 6) + ' meses' + (o.garantiaHasta ? ' · hasta ' + fmtD(o.garantiaHasta) : ' desde la entrega') + '</dd></dl>' +
-      '<div class="sign"><div>' + esc(user(o.tecnicoId).nombre) + '<br><span class="muted">Técnico responsable</span></div><div>' + esc(o.qa ? user(o.qa.user).nombre : '') + '<br><span class="muted">Jefe de operaciones · Control de calidad</span></div></div></article>';
+      (isCli() ? '<h2>Garantía</h2><dl class="kv">' : '<h2>Control de calidad y garantía</h2><dl class="kv"><dt>Control de calidad</dt><dd>' + (o.qa ? (o.qa.resultado === 'aprobado' ? 'Aprobado' : 'Con observaciones') + ' · ' + esc(o.qa.obs) : 'Pendiente') + '</dd>') + '<dt>Horas hombre</dt><dd>' + hs + ' h</dd><dt>Garantía</dt><dd>' + ((o.cotizacion && o.cotizacion.garantiaMeses) || 6) + ' meses' + (o.garantiaHasta ? ' · hasta ' + fmtD(o.garantiaHasta) : ' desde la entrega') + '</dd></dl>' +
+      '<div class="sign"><div>' + esc(user(o.tecnicoId).nombre) + '<br><span class="muted">Técnico responsable</span></div><div>' + esc(o.qa ? user(o.qa.user).nombre : '') + '<br><span class="muted">Jefe de operaciones' + (isCli() ? '' : ' · Control de calidad') + '</span></div></div></article>';
   }
 
   // ---------- Equipos
