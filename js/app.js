@@ -627,18 +627,23 @@
   }
 
   // ---------- Tablero (jefe)
+  function boardCard(o) {
+    var e = eq(o.equipoId);
+    return '<a class="card" href="#/ot/' + o.id + '"><span class="top"><span>' + o.id + '</span>' + prio(o.prioridad) + '</span><span>' + eqName(e) + '</span><span class="muted small">' + esc(cli(o.clienteId).nombre) + '</span>' +
+      '<span class="row" style="justify-content:space-between">' + badge(o.estado) + '</span><span class="row" style="justify-content:space-between"><span class="small muted">' + (o.tecnicoId ? esc(user(o.tecnicoId).nombre) : 'Sin asignar') + '</span>' + slaHtml(o) + '</span>' +
+      (o.estado === 'ejecucion' ? '<span class="progress" aria-label="Avance ' + o.avance + '%"><span style="width:' + o.avance + '%"></span></span>' : '') + (myTurn(o) ? '<span class="turn">Requiere su acción</span>' : '') + '</a>';
+  }
   function viewBoard() {
-    var cols = [['Nuevas', ['solicitada']], ['Asignadas y diagnóstico', ['asignada', 'diagnostico']], ['Cotización', ['cotizacion', 'aprobacion']], ['En ejecución', ['ejecucion']], ['Control de calidad', ['revision']], ['Entrega', ['despacho', 'coordinado', 'entregada']], ['Cerradas (30 días)', ['cerrada']]];
+    var cols = [['Asignadas y diagnóstico', ['asignada', 'diagnostico'], 'diag'], ['Cotización', ['cotizacion', 'aprobacion'], 'cot'], ['En ejecución', ['ejecucion'], 'eje'], ['Control de calidad', ['revision'], 'qa'], ['Entrega', ['despacho', 'coordinado', 'entregada'], 'ent'], ['Cerradas (30 días)', ['cerrada'], 'cer']];
+    var sin = DB.ots.filter(function (o) { return !o.tecnicoId && active(o); });
+    var con = DB.ots.filter(function (o) { return !!o.tecnicoId && (o.estado !== 'cerrada' || Date.now() - new Date(o.fechas.cerrada) < 30 * DAY); });
     return head('Tablero de órdenes', 'Vista por etapa del proceso. Haga clic en una tarjeta para ver el detalle y actuar.') +
-      '<div class="board">' + cols.map(function (c) {
-        var items = DB.ots.filter(function (o) { return c[1].indexOf(o.estado) >= 0 && (o.estado !== 'cerrada' || Date.now() - new Date(o.fechas.cerrada) < 30 * DAY); });
-        return '<section class="col"><h3><span>' + c[0] + '</span><span class="muted">' + items.length + '</span></h3>' + items.map(function (o) {
-          var e = eq(o.equipoId);
-          return '<a class="card" href="#/ot/' + o.id + '"><span class="top"><span>' + o.id + '</span>' + prio(o.prioridad) + '</span><span>' + eqName(e) + '</span><span class="muted small">' + esc(cli(o.clienteId).nombre) + '</span>' +
-            '<span class="row" style="justify-content:space-between">' + badge(o.estado) + '</span><span class="row" style="justify-content:space-between"><span class="small muted">' + (o.tecnicoId ? esc(user(o.tecnicoId).nombre) : 'Sin asignar') + '</span>' + slaHtml(o) + '</span>' +
-            (o.estado === 'ejecucion' ? '<span class="progress" aria-label="Avance ' + o.avance + '%"><span style="width:' + o.avance + '%"></span></span>' : '') + (myTurn(o) ? '<span class="turn">Requiere su acción</span>' : '') + '</a>';
-        }).join('') + '</section>';
-      }).join('') + '</div>';
+      '<div class="stack" style="gap:22px"><section class="assign-box sin"><div class="panel-head" style="margin-bottom:10px"><h2>Sin asignar <span class="count-pill">' + sin.length + '</span></h2><span class="small muted">Nuevas solicitudes que esperan un técnico</span></div>' +
+      (sin.length ? '<div class="card-grid">' + sin.map(boardCard).join('') + '</div>' : '<div class="empty">No hay órdenes sin asignar.</div>') + '</section>' +
+      '<section class="assign-box con"><div class="panel-head" style="margin-bottom:10px"><h2>Asignadas <span class="count-pill">' + con.length + '</span></h2></div><div class="board">' + cols.map(function (c) {
+        var items = con.filter(function (o) { return c[1].indexOf(o.estado) >= 0; });
+        return '<section class="col col-' + c[2] + '"><h3><span>' + c[0] + '</span><span class="col-n">' + items.length + '</span></h3>' + items.map(boardCard).join('') + '</section>';
+      }).join('') + '</div></section></div>';
   }
 
   // ---------- Nueva solicitud
