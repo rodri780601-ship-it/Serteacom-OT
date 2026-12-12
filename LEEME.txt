@@ -4,14 +4,14 @@ CÓMO USARLO
 Descomprime la carpeta y abre index.html con doble clic en el navegador (Chrome, Edge o Firefox).
 No necesita servidor ni internet (sin internet se usa la tipografía del sistema).
 Al abrir aparece la página de inicio de sesión: selecciona tu perfil (jefe de operaciones, técnico
-o cliente) e ingresa tu correo y contraseña. Con «Cerrar sesión» (arriba a la derecha) puedes entrar
+o cliente) y abajo aparecen los usuarios de ese perfil. Elige tu usuario (se completa el correo) e
+ingresa tu contraseña. Con «Cerrar sesión» (arriba a la derecha) puedes entrar
 con otro perfil y ver la misma orden desde el punto de vista de cada uno.
 
 CREDENCIALES DE DEMOSTRACIÓN (correo de cada usuario + contraseña de su perfil)
 - Jefe de operaciones: operaciones@serteacom.cl · Operaciones2026
 - Técnicos: lcontreras@ / mfuentes@ / jvidal@serteacom.cl · Tecnico2026
 - Clientes: andrea.soto@pehuen.example, faraya@cerroalto.example, cherrera@lircay.example · Cliente2026
-En la página de inicio, «Credenciales de demostración» completa el formulario con un clic.
 Las contraseñas se guardan cifradas (SHA-256), nunca en texto plano. Tras 5 intentos fallidos
 el ingreso se bloquea 30 segundos.
 

@@ -452,16 +452,32 @@
 
   // ------------------------------------------------------------ vistas
   var PERFILES = [['jefe', 'Jefe de operaciones', 'Administra órdenes, cotizaciones y calidad'], ['tecnico', 'Técnico', 'Registra diagnóstico, avance y mediciones'], ['cliente', 'Cliente', 'Solicita trabajos y sigue su avance']];
+  // Usuarios del perfil elegido en la página de inicio
+  function loginUserList(rol) {
+    var us = DB.users.filter(function (u) { return u.rol === rol; });
+    if (!us.length) return '<p class="muted small">No hay usuarios con este perfil.</p>';
+    return us.map(function (u) {
+      return '<button type="button" data-pickuser="' + u.id + '" aria-pressed="false">' + avatar(u) + '<span><strong>' + esc(u.nombre) + '</strong><br><span class="small muted">' + esc(u.rol === 'cliente' ? cli(u.clienteId).nombre : u.cargo) + '</span></span></button>';
+    }).join('');
+  }
+  function setLoginPerfil(f, rol) {
+    UI.perfil = rol;
+    var r = f.querySelector('input[name=perfil][value=' + rol + ']'); if (r) r.checked = true;
+    f.querySelector('[data-userlist]').innerHTML = loginUserList(rol);
+    f.querySelector('[data-loginstep]').hidden = false;
+    f.querySelector('[data-loginhint]').hidden = true;
+    f.querySelector('[data-loginerr]').hidden = true;
+    var cur = DB.users.filter(function (u) { return String(u.email).toLowerCase() === f.email.value.trim().toLowerCase(); })[0];
+    if (cur && cur.rol !== rol) { f.email.value = ''; f.pass.value = ''; }
+    if (cur && cur.rol === rol) markPicked(f, cur.id);
+  }
+  function markPicked(f, uid) {
+    Array.prototype.forEach.call(f.querySelectorAll('[data-pickuser]'), function (b) { var on = b.getAttribute('data-pickuser') === uid; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  }
   function viewLogin() {
-    var sel = UI.perfil || 'jefe';
+    var sel = UI.perfil || '';
     var perfiles = PERFILES.map(function (p) {
       return '<label><input type="radio" name="perfil" value="' + p[0] + '"' + (p[0] === sel ? ' checked' : '') + '><span><strong>' + p[1] + '</strong><br><span class="hint">' + p[2] + '</span></span></label>';
-    }).join('');
-    var demo = PERFILES.map(function (p) {
-      return '<div class="stack" style="gap:6px"><strong class="small">' + p[1] + ' · contraseña <code>' + DEMO_PASS[p[0]] + '</code></strong><div class="demo-users">' +
-        DB.users.filter(function (u) { return u.rol === p[0] && !u.cambiarClave && u.clave === passHash(u, DEMO_PASS[u.rol]); }).map(function (u) {
-          return '<button type="button" class="btn btn-g btn-sm" data-fill="' + u.id + '">' + esc(u.email) + '</button>';
-        }).join('') + '</div></div>';
     }).join('');
     return '<div class="login"><aside class="login-side"><div class="stack" style="gap:28px">' +
       '<a class="brand" style="padding:0"><span class="brand-mark">' + GEAR + '</span><span><b>SERTEACOM</b><small>Trazabilidad de trabajos</small></span></a>' +
@@ -472,12 +488,13 @@
       '<main class="login-main"><div class="login-card"><div><h2 style="font-size:26px">Iniciar sesión</h2><p class="muted">Seleccione su perfil e ingrese sus credenciales.</p></div>' +
       '<form class="form" data-loginform novalidate>' +
       '<fieldset><legend>Perfil</legend><div class="radio-cards">' + perfiles + '</div></fieldset>' +
+      '<p class="muted small" data-loginhint' + (sel ? ' hidden' : '') + '>Seleccione su perfil para ver los usuarios e ingresar.</p>' +
+      '<div class="form" data-loginstep' + (sel ? '' : ' hidden') + '>' +
+      '<fieldset><legend>Usuario</legend><div class="user-pick" data-userlist>' + (sel ? loginUserList(sel) : '') + '</div></fieldset>' +
       '<label class="f">Correo electrónico<input type="email" name="email" autocomplete="username" required placeholder="nombre@empresa.cl"></label>' +
       '<label class="f">Contraseña<span class="pass-wrap"><input type="password" name="pass" autocomplete="current-password" required><button type="button" class="btn btn-g btn-sm" data-act="showpass" aria-label="Mostrar contraseña">Mostrar</button></span></label>' +
       '<div class="note bad" data-loginerr role="alert" hidden></div>' +
-      '<button type="submit" class="btn btn-p btn-block">Ingresar</button></form>' +
-      '<details class="demo-creds"><summary>Credenciales de demostración</summary><div class="stack" style="gap:14px;margin-top:12px">' +
-      '<p class="small muted">Haga clic en un correo para completar el formulario.</p>' + demo + '</div></details>' +
+      '<button type="submit" class="btn btn-p btn-block">Ingresar</button></div></form>' +
       '<div><button type="button" class="btn btn-g btn-sm" data-act="reset">Restablecer datos de demostración</button></div></div></main></div>';
   }
 
@@ -988,10 +1005,16 @@
   // ------------------------------------------------------------ eventos
   document.addEventListener('click', function (e) {
     var t = e.target;
-    var fill = t.closest('[data-fill]');
-    if (fill) {
-      var fu = byId(DB.users, fill.getAttribute('data-fill')), lf = document.querySelector('[data-loginform]');
-      if (fu && lf) { lf.querySelector('input[name=perfil][value=' + fu.rol + ']').checked = true; lf.email.value = fu.email; lf.pass.value = DEMO_PASS[fu.rol]; lf.querySelector('[data-loginerr]').hidden = true; lf.querySelector('[type=submit]').focus(); }
+    var pick = t.closest('[data-pickuser]');
+    if (pick) {
+      var pu = byId(DB.users, pick.getAttribute('data-pickuser')), pf = pick.closest('form');
+      if (pu && pf) {
+        // Maqueta: si el usuario aún usa la contraseña de demostración, se completa sola
+        var dp = DEMO_PASS[pu.rol], auto = !pu.cambiarClave && pu.clave === passHash(pu, dp);
+        pf.email.value = pu.email; pf.pass.value = auto ? dp : '';
+        pf.querySelector('[data-loginerr]').hidden = true; markPicked(pf, pu.id);
+        (auto ? pf.querySelector('[type=submit]') : pf.pass).focus();
+      }
       return;
     }
     var act = t.closest('[data-act]');
@@ -1036,6 +1059,7 @@
   });
   document.addEventListener('change', function (e) {
     var t = e.target;
+    if (t.name === 'perfil' && t.closest('[data-loginform]')) { setLoginPerfil(t.closest('form'), t.value); return; }
     if (t.hasAttribute('data-filter')) { UI.f[t.getAttribute('data-filter')] = t.value; render(); return; }
     if (t.hasAttribute('data-check')) {
       var o = getOT(t.getAttribute('data-id')), i = +t.getAttribute('data-check');

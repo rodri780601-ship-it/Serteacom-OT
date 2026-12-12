@@ -203,15 +203,14 @@ legend{font-family:Archivo,sans-serif;font-weight:700;color:var(--navy);padding:
 .user-pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
 .user-pick button{display:flex;gap:12px;align-items:center;text-align:left;background:#fff;border:1.5px solid var(--line);border-radius:var(--r);padding:14px;cursor:pointer;min-height:64px}
 .user-pick button:hover{border-color:var(--orange)}
+.user-pick button.on{border-color:var(--orange);background:#FFF8F0}
+.login-card .user-pick{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.login-card .user-pick button{padding:10px 12px;min-height:56px}
 .login-main{justify-content:center;align-items:center}
 .login-card{width:100%;max-width:520px;display:flex;flex-direction:column;gap:22px}
 .login-card .radio-cards label{flex:1 1 140px}
 .pass-wrap{display:flex;gap:8px;align-items:center}
 .pass-wrap input{flex:1}
-.demo-creds{border:1px solid var(--line);border-radius:var(--r);padding:12px 16px;background:#fff}
-.demo-creds summary{cursor:pointer;font-weight:600;color:var(--navy)}
-.demo-users{display:flex;flex-wrap:wrap;gap:6px}
-.demo-users .btn{font-weight:500}
 .temp-box{background:var(--warn-bg);border:1.5px solid #E8C77A;border-radius:var(--r);padding:16px 20px;margin-bottom:18px;display:flex;flex-direction:column;gap:12px}
 .temp-box p{margin-top:4px;color:var(--warn)}
 .temp-pass{font-size:17px;font-weight:700;background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px 10px;letter-spacing:.04em;user-select:all}
