@@ -50,14 +50,34 @@ window.OT_CONF = (function () {
     cancelada: { l: 'Cancelada', who: null, short: 'Cancelada' }
   };
 
+  var DOCS = [{ k: 'SOLPED', t: 'Solicitud de pedido (SOLPED)' }, { k: 'OC', t: 'Orden de compra (OC)' }, { k: 'HES', t: 'Hoja de entrada de servicio (HES)' }, { k: 'TAG', t: 'TAG del cliente' }];
+  var DOC_EST = { pendiente: 'Pendiente', recibido: 'Recibido', noaplica: 'No aplica' };
+  // Empresas emisoras de Serteacom (razones sociales y RUT ficticios)
+  var EMISORAS = [
+    { id: 'em1', razon: 'Serteacom Servicios Industriales SpA', rut: '77.000.101-3', giro: 'Reparación de maquinaria y equipos eléctricos', direccion: 'Javiera Carrera 118', comuna: 'Colina', telefono: '+56 2 2000 0001' },
+    { id: 'em2', razon: 'Serteacom Ingeniería y Montajes Ltda.', rut: '77.000.202-8', giro: 'Servicios de ingeniería y montaje industrial', direccion: 'Av. Industrial 2450, bodega 7', comuna: 'Quilicura', telefono: '+56 2 2000 0002' }
+  ];
+  var VERSION = 2;
+
   var DAY = 864e5;
   function ago(d, h) { return new Date(Date.now() - d * DAY + (h || 0) * 36e5).toISOString(); }
 
   function seed() {
+    function sup(id, nombre, cargo, email, tel) { return { id: id, nombre: nombre, cargo: cargo, email: email, telefono: tel }; }
     var clientes = [
-      { id: 'c1', nombre: 'Sanitaria Pehuén S.A.', rut: '96.000.001-1', sector: 'Sanitarias', direccion: 'Av. Los Aromos 1200, Maipú', contacto: 'Andrea Soto' },
-      { id: 'c2', nombre: 'Minera Cerro Alto SpA', rut: '76.000.002-2', sector: 'Minería', direccion: 'Faena Cerro Alto, km 32 Ruta B-55, Antofagasta', contacto: 'Felipe Araya' },
-      { id: 'c3', nombre: 'Alimentos Lircay S.A.', rut: '96.000.003-3', sector: 'Industria', direccion: 'Camino Lo Pinto 450, Colina', contacto: 'Camila Herrera' }
+      { id: 'c1', nombre: 'Sanitaria Pehuén S.A.', rut: '96.000.001-3', sector: 'Sanitarias', direccion: 'Av. Los Aromos 1200, Maipú', contacto: 'Andrea Soto', docsExigidos: ['OC'], plantas: [
+        { id: 'p1', nombre: 'Planta elevadora La Farfana', direccion: 'Camino La Farfana 3300', comuna: 'Maipú', supervisores: [sup('s1', 'Andrea Soto', 'Jefa de mantención', 'andrea.soto@pehuen.example', '+56 9 1111 0001'), sup('s2', 'Rodrigo Lagos', 'Supervisor eléctrico', 'rlagos@pehuen.example', '+56 9 1111 0002')] },
+        { id: 'p2', nombre: 'Pozos de captación', direccion: 'Parcela 12, sector Rinconada', comuna: 'Maipú', supervisores: [sup('s3', 'Héctor Pizarro', 'Supervisor de pozos', 'hpizarro@pehuen.example', '+56 9 1111 0003')] },
+        { id: 'p3', nombre: 'Estación de bombeo 1', direccion: 'Av. Pajaritos 8800', comuna: 'Maipú', supervisores: [sup('s4', 'Andrea Soto', 'Jefa de mantención', 'andrea.soto@pehuen.example', '+56 9 1111 0001')] }
+      ] },
+      { id: 'c2', nombre: 'Minera Cerro Alto SpA', rut: '76.000.002-7', sector: 'Minería', direccion: 'Faena Cerro Alto, km 32 Ruta B-55, Antofagasta', contacto: 'Felipe Araya', docsExigidos: ['OC', 'HES'], plantas: [
+        { id: 'p4', nombre: 'Planta concentradora · Chancado', direccion: 'Faena Cerro Alto, km 32 Ruta B-55', comuna: 'Antofagasta', supervisores: [sup('s5', 'Felipe Araya', 'Supervisor de planta', 'faraya@cerroalto.example', '+56 9 2222 0001'), sup('s6', 'Valeria Muñoz', 'Ingeniera de confiabilidad', 'vmunoz@cerroalto.example', '+56 9 2222 0002')] },
+        { id: 'p5', nombre: 'Rajo y drenaje', direccion: 'Faena Cerro Alto, rajo norte', comuna: 'Antofagasta', supervisores: [sup('s7', 'Óscar Tapia', 'Supervisor de drenaje', 'otapia@cerroalto.example', '+56 9 2222 0003')] },
+        { id: 'p6', nombre: 'Manejo de materiales', direccion: 'Faena Cerro Alto, correas 9 a 14', comuna: 'Antofagasta', supervisores: [sup('s8', 'Felipe Araya', 'Supervisor de planta', 'faraya@cerroalto.example', '+56 9 2222 0001')] }
+      ] },
+      { id: 'c3', nombre: 'Alimentos Lircay S.A.', rut: '96.000.003-K', sector: 'Industria', direccion: 'Camino Lo Pinto 450, Colina', contacto: 'Camila Herrera', docsExigidos: [], plantas: [
+        { id: 'p7', nombre: 'Planta Colina', direccion: 'Camino Lo Pinto 450', comuna: 'Colina', supervisores: [sup('s9', 'Camila Herrera', 'Jefa de ingeniería', 'cherrera@lircay.example', '+56 9 3333 0001'), sup('s10', 'Tomás Reyes', 'Supervisor de producción', 'treyes@lircay.example', '+56 9 3333 0002')] }
+      ] }
     ];
     var users = [
       { id: 'u1', nombre: 'Patricio Rojas', rol: 'jefe', cargo: 'Jefe de operaciones', email: 'operaciones@serteacom.cl' },
@@ -69,14 +89,14 @@ window.OT_CONF = (function () {
       { id: 'k3', nombre: 'Camila Herrera', rol: 'cliente', clienteId: 'c3', cargo: 'Jefa de ingeniería', email: 'cherrera@lircay.example' }
     ];
     var equipos = [
-      { id: 'e1', clienteId: 'c1', tipo: 'Bomba sumergible', marca: 'Marca A', modelo: 'SUB-450', serie: 'SA-88231', potencia: '45 kW', tension: '380 V', tag: 'PE-03-B1', ubicacion: 'Planta elevadora La Farfana' },
-      { id: 'e2', clienteId: 'c1', tipo: 'Bomba sumergible', marca: 'Marca A', modelo: 'SUB-300', serie: 'SA-77410', potencia: '30 kW', tension: '380 V', tag: 'PZ-12', ubicacion: 'Pozo de captación 12' },
-      { id: 'e3', clienteId: 'c1', tipo: 'Motor eléctrico', marca: 'Marca B', modelo: 'M4-250', serie: 'MB-55012', potencia: '110 kW', tension: '380 V', tag: 'EB-01-M2', ubicacion: 'Estación de bombeo 1' },
-      { id: 'e4', clienteId: 'c2', tipo: 'Motor eléctrico', marca: 'Marca C', modelo: 'HV-800', serie: 'MC-20991', potencia: '800 kW', tension: '6,6 kV', tag: 'MO-CH-02', ubicacion: 'Chancado secundario' },
-      { id: 'e5', clienteId: 'c2', tipo: 'Bomba de drenaje', marca: 'Marca D', modelo: 'DR-150', serie: 'DD-41007', potencia: '75 kW', tension: '690 V', tag: 'BD-RJ-05', ubicacion: 'Rajo, nivel 2.980' },
-      { id: 'e6', clienteId: 'c2', tipo: 'Reductor', marca: 'Marca E', modelo: 'PL-3', serie: 'RE-90155', potencia: '—', tension: '—', tag: 'RD-CT-11', ubicacion: 'Correa transportadora 11' },
-      { id: 'e7', clienteId: 'c3', tipo: 'Ventilador centrífugo', marca: 'Marca F', modelo: 'VC-900', serie: 'VF-33104', potencia: '55 kW', tension: '380 V', tag: 'VE-SEC-01', ubicacion: 'Línea de secado' },
-      { id: 'e8', clienteId: 'c3', tipo: 'Motorreductor', marca: 'Marca G', modelo: 'MR-75', serie: 'MG-10822', potencia: '7,5 kW', tension: '380 V', tag: 'MR-L2-04', ubicacion: 'Línea de envasado 2' }
+      { id: 'e1', plantaId: 'p1', clienteId: 'c1', tipo: 'Bomba sumergible', marca: 'Marca A', modelo: 'SUB-450', serie: 'SA-88231', potencia: '45 kW', tension: '380 V', tag: 'PE-03-B1', ubicacion: 'Planta elevadora La Farfana' },
+      { id: 'e2', plantaId: 'p2', clienteId: 'c1', tipo: 'Bomba sumergible', marca: 'Marca A', modelo: 'SUB-300', serie: 'SA-77410', potencia: '30 kW', tension: '380 V', tag: 'PZ-12', ubicacion: 'Pozo de captación 12' },
+      { id: 'e3', plantaId: 'p3', clienteId: 'c1', tipo: 'Motor eléctrico', marca: 'Marca B', modelo: 'M4-250', serie: 'MB-55012', potencia: '110 kW', tension: '380 V', tag: 'EB-01-M2', ubicacion: 'Estación de bombeo 1' },
+      { id: 'e4', plantaId: 'p4', clienteId: 'c2', tipo: 'Motor eléctrico', marca: 'Marca C', modelo: 'HV-800', serie: 'MC-20991', potencia: '800 kW', tension: '6,6 kV', tag: 'MO-CH-02', ubicacion: 'Chancado secundario' },
+      { id: 'e5', plantaId: 'p5', clienteId: 'c2', tipo: 'Bomba de drenaje', marca: 'Marca D', modelo: 'DR-150', serie: 'DD-41007', potencia: '75 kW', tension: '690 V', tag: 'BD-RJ-05', ubicacion: 'Rajo, nivel 2.980' },
+      { id: 'e6', plantaId: 'p6', clienteId: 'c2', tipo: 'Reductor', marca: 'Marca E', modelo: 'PL-3', serie: 'RE-90155', potencia: '—', tension: '—', tag: 'RD-CT-11', ubicacion: 'Correa transportadora 11' },
+      { id: 'e7', plantaId: 'p7', clienteId: 'c3', tipo: 'Ventilador centrífugo', marca: 'Marca F', modelo: 'VC-900', serie: 'VF-33104', potencia: '55 kW', tension: '380 V', tag: 'VE-SEC-01', ubicacion: 'Línea de secado' },
+      { id: 'e8', plantaId: 'p7', clienteId: 'c3', tipo: 'Motorreductor', marca: 'Marca G', modelo: 'MR-75', serie: 'MG-10822', potencia: '7,5 kW', tension: '380 V', tag: 'MR-L2-04', ubicacion: 'Línea de envasado 2' }
     ];
 
     var ots = [];
@@ -90,7 +110,7 @@ window.OT_CONF = (function () {
       var ot = {
         id: 'OT-2026-' + String(n++).padStart(4, '0'), clienteId: o.c, solicitanteId: o.k, equipoId: o.e, servicio: o.s,
         modalidad: o.mod || 'taller', prioridad: o.p || 'normal', falla: o.falla, fechaRequerida: ago(base - (o.req || 15)),
-        ocCliente: '', adjuntos: o.adj || [], estado: o.estado, tecnicoId: idx >= 1 ? o.t : null, creada: ago(base),
+        emisoraId: o.em || 'em1', plantaId: equipo(o.e).plantaId, supervisorId: planta(o.c, equipo(o.e).plantaId).supervisores[0].id, docs: docsIni(o.c), adjuntos: o.adj || [], estado: o.estado, tecnicoId: idx >= 1 ? o.t : null, creada: ago(base),
         fechas: { solicitada: ago(base) }, plazoCompromiso: null, diagnostico: null, mediciones: [], repuestos: [], horas: [],
         checklist: (CHECK[o.s] || []).map(function (i) { return { item: i, ok: false }; }), avance: 0, avances: [], fotos: [],
         cotizacion: null, qa: null, despacho: null, evaluacion: null, mensajes: [], historial: [], garantiaHasta: null
@@ -117,10 +137,10 @@ window.OT_CONF = (function () {
         H(ot, d, 'u1', 'Correo enviado', 'Aviso de cotización a ' + uemail(o.k));
       }
       if (idx >= 5) {
-        next(); ot.fechas.ejecucion = ago(d); ot.ocCliente = 'OC-' + (4500 + n);
-        ot.cotizacion.respuesta = { aprobada: true, fecha: ago(d), user: o.k, oc: ot.ocCliente };
+        next(); ot.fechas.ejecucion = ago(d); if (!o.sinOC) setDoc(ot, 'OC', 'OC-' + (4500 + n), ago(d));
+        ot.cotizacion.respuesta = { aprobada: true, fecha: ago(d), user: o.k, oc: ot.docs.OC.numero };
         ot.plazoCompromiso = new Date(Date.now() - d * DAY + ot.cotizacion.plazoDias * DAY).toISOString();
-        H(ot, d, o.k, 'Cotización aprobada por el cliente', 'Orden de compra ' + ot.ocCliente);
+        H(ot, d, o.k, 'Presupuesto aprobado por el cliente', o.sinOC ? 'Sin OC (el cliente la enviará después)' : 'Orden de compra ' + ot.docs.OC.numero);
         var pct = idx === 5 ? (o.avance || 60) : 100;
         var done = Math.round(ot.checklist.length * pct / 100);
         ot.checklist.forEach(function (c, i) { c.ok = i < done; });
@@ -164,6 +184,11 @@ window.OT_CONF = (function () {
       ots.push(ot);
       return ot;
     }
+    function equipo(id) { return equipos.filter(function (e) { return e.id === id; })[0]; }
+    function planta(cid, pid) { return client(cid).plantas.filter(function (p) { return p.id === pid; })[0]; }
+    // Documentos del cliente: los que exige para facturar parten pendientes; el resto, «no aplica»
+    function docsIni(cid) { var d = {}; DOCS.forEach(function (x) { d[x.k] = { estado: client(cid).docsExigidos.indexOf(x.k) >= 0 ? 'pendiente' : 'noaplica', numero: '', fecha: null, archivo: null }; }); return d; }
+    function setDoc(ot, k, numero, fecha) { ot.docs[k] = { estado: 'recibido', numero: numero, fecha: fecha, archivo: null }; }
     function svc(k) { return SERVICIOS.filter(function (s) { return s.k === k; })[0].t; }
     function uname(id) { return users.filter(function (u) { return u.id === id; })[0].nombre; }
     function uemail(id) { return users.filter(function (u) { return u.id === id; })[0].email; }
@@ -173,15 +198,15 @@ window.OT_CONF = (function () {
 
     mk({ c: 'c3', k: 'k3', e: 'e8', s: 'reductores', estado: 'cerrada', t: 't3', dias: 58, falla: 'Ruido y temperatura alta en el reductor.', nota: 5 });
     mk({ c: 'c1', k: 'k1', e: 'e2', s: 'bombas', estado: 'cerrada', t: 't3', dias: 45, falla: 'Bomba no parte; protección térmica actúa.', nota: 4, com: 'Buen trabajo, se demoró un día más de lo comprometido.' });
-    mk({ c: 'c2', k: 'k2', e: 'e5', s: 'bombas', estado: 'entregada', t: 't3', dias: 20, p: 'alta', falla: 'Baja de caudal y vibración en bomba de drenaje.' });
-    mk({ c: 'c1', k: 'k1', e: 'e3', s: 'motores', estado: 'coordinado', t: 't1', dias: 16, falla: 'Motor con aislación baja tras inundación de sala.' });
+    mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e5', s: 'bombas', estado: 'entregada', t: 't3', dias: 20, p: 'alta', falla: 'Baja de caudal y vibración en bomba de drenaje.' });
+    mk({ c: 'c1', k: 'k1', e: 'e3', s: 'motores', estado: 'coordinado', sinOC: true, t: 't1', dias: 16, falla: 'Motor con aislación baja tras inundación de sala.' });
     mk({ c: 'c3', k: 'k3', e: 'e7', s: 'ventiladores', estado: 'despacho', t: 't2', dias: 12, falla: 'Vibración excesiva en ventilador de secado.' });
-    mk({ c: 'c2', k: 'k2', e: 'e4', s: 'bobinado', estado: 'revision', t: 't1', dias: 14, p: 'critica', mo: 4200000, plazo: 12, falla: 'Falla a tierra en motor de media tensión de chancado.', msgs: [['k2', '¿Podemos tener el motor antes del 20? Tenemos detención programada.', false, 9], ['u1', 'Estamos priorizando su motor; le confirmamos fecha tras las pruebas finales.', false, 8.5], ['t1', 'Ojo: surge test con leve asimetría en fase W, revisar antes de entregar.', true, 2]] });
+    mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e4', s: 'bobinado', estado: 'revision', t: 't1', dias: 14, p: 'critica', mo: 4200000, plazo: 12, falla: 'Falla a tierra en motor de media tensión de chancado.', msgs: [['k2', '¿Podemos tener el motor antes del 20? Tenemos detención programada.', false, 9], ['u1', 'Estamos priorizando su motor; le confirmamos fecha tras las pruebas finales.', false, 8.5], ['t1', 'Ojo: surge test con leve asimetría en fase W, revisar antes de entregar.', true, 2]] });
     mk({ c: 'c1', k: 'k1', e: 'e1', s: 'bombas', estado: 'ejecucion', t: 't3', dias: 9, avance: 55, falla: 'Ingreso de agua al motor de la bomba; protección de humedad activa.' });
     mk({ c: 'c3', k: 'k3', e: 'e8', s: 'motores', estado: 'aprobacion', t: 't1', dias: 6, falla: 'Motor del motorreductor se calienta.', mo: 320000 });
-    mk({ c: 'c2', k: 'k2', e: 'e6', s: 'reductores', estado: 'cotizacion', t: 't3', dias: 5, falla: 'Fuga de aceite y ruido en reductor de correa 11.' });
+    mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e6', s: 'reductores', estado: 'cotizacion', t: 't3', dias: 5, falla: 'Fuga de aceite y ruido en reductor de correa 11.' });
     mk({ c: 'c1', k: 'k1', e: 'e2', s: 'vibraciones', mod: 'terreno', estado: 'diagnostico', t: 't2', dias: 3, falla: 'Solicitamos ruta de vibraciones en pozos de captación.' });
-    mk({ c: 'c2', k: 'k2', e: 'e4', s: 'ensayos', mod: 'terreno', estado: 'asignada', t: 't1', dias: 1.5, falla: 'Ensayos eléctricos preventivos al motor de respaldo.' });
+    mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e4', s: 'ensayos', mod: 'terreno', estado: 'asignada', t: 't1', dias: 1.5, falla: 'Ensayos eléctricos preventivos al motor de respaldo.' });
     mk({ c: 'c3', k: 'k3', e: 'e7', s: 'alineacion', mod: 'terreno', estado: 'solicitada', dias: 0.6, p: 'alta', falla: 'Alineación del conjunto motor-ventilador después de cambio de base.', adj: ['foto_base_nueva.jpg'] });
     mk({ c: 'c1', k: 'k1', e: 'e3', s: 'balanceo', estado: 'solicitada', dias: 0.2, falla: 'Vibración en motor tras cambio de acoplamiento.' });
 
@@ -194,8 +219,8 @@ window.OT_CONF = (function () {
       { id: 'n6', to: 'k3', otId: ots[4].id, texto: 'Su equipo está listo para entrega. Coordine el despacho.', fecha: ago(1.5), leida: false },
       { id: 'n7', to: 'k2', otId: ots[2].id, texto: 'Su equipo fue despachado', fecha: ago(1), leida: false }
     ];
-    return { v: 1, clientes: clientes, users: users, equipos: equipos, ots: ots, notifs: notifs, seq: n, creado: new Date().toISOString() };
+    return { v: VERSION, emisoras: EMISORAS.map(function (x) { return JSON.parse(JSON.stringify(x)); }), clientes: clientes, users: users, equipos: equipos, ots: ots, notifs: notifs, bitacora: [], seq: n, creado: new Date().toISOString() };
   }
 
-  return { SERVICIOS: SERVICIOS, CHECK: CHECK, PARAMS: PARAMS, UNITS: UNITS, FLOW: FLOW, ST: ST, seed: seed };
+  return { SERVICIOS: SERVICIOS, CHECK: CHECK, PARAMS: PARAMS, UNITS: UNITS, FLOW: FLOW, ST: ST, DOCS: DOCS, DOC_EST: DOC_EST, EMISORAS: EMISORAS, VERSION: VERSION, seed: seed };
 })();
