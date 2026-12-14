@@ -57,7 +57,9 @@ window.OT_CONF = (function () {
     { id: 'em1', razon: 'Serteacom Servicios Industriales SpA', rut: '77.000.101-3', giro: 'Reparación de maquinaria y equipos eléctricos', direccion: 'Javiera Carrera 118', comuna: 'Colina', telefono: '+56 2 2000 0001' },
     { id: 'em2', razon: 'Serteacom Ingeniería y Montajes Ltda.', rut: '77.000.202-8', giro: 'Servicios de ingeniería y montaje industrial', direccion: 'Av. Industrial 2450, bodega 7', comuna: 'Quilicura', telefono: '+56 2 2000 0002' }
   ];
-  var VERSION = 2;
+  // Criticidad de la OT (los niveles que usa hoy Serteacom). Reemplaza la antigua «prioridad» (crítica → urgente)
+  var CRIT = [{ k: 'normal', t: 'Normal' }, { k: 'alta', t: 'Alta importancia' }, { k: 'urgente', t: 'Urgente' }, { k: 'emergencia', t: 'Emergencia' }];
+  var VERSION = 3;
 
   var DAY = 864e5;
   function ago(d, h) { return new Date(Date.now() - d * DAY + (h || 0) * 36e5).toISOString(); }
@@ -96,6 +98,7 @@ window.OT_CONF = (function () {
       { id: 'e5', plantaId: 'p5', clienteId: 'c2', tipo: 'Bomba de drenaje', marca: 'Marca D', modelo: 'DR-150', serie: 'DD-41007', potencia: '75 kW', tension: '690 V', tag: 'BD-RJ-05', ubicacion: 'Rajo, nivel 2.980' },
       { id: 'e6', plantaId: 'p6', clienteId: 'c2', tipo: 'Reductor', marca: 'Marca E', modelo: 'PL-3', serie: 'RE-90155', potencia: '—', tension: '—', tag: 'RD-CT-11', ubicacion: 'Correa transportadora 11' },
       { id: 'e7', plantaId: 'p7', clienteId: 'c3', tipo: 'Ventilador centrífugo', marca: 'Marca F', modelo: 'VC-900', serie: 'VF-33104', potencia: '55 kW', tension: '380 V', tag: 'VE-SEC-01', ubicacion: 'Línea de secado' },
+      { id: 'e9', plantaId: 'p4', clienteId: 'c2', tipo: 'Motor eléctrico', marca: 'Sin placa', modelo: '—', serie: '', sinSerie: true, tagInterno: 'SRT-2026-00001', potencia: '75 HP', tension: '380 V', tag: '', ubicacion: 'Planta concentradora · Chancado' },
       { id: 'e8', plantaId: 'p7', clienteId: 'c3', tipo: 'Motorreductor', marca: 'Marca G', modelo: 'MR-75', serie: 'MG-10822', potencia: '7,5 kW', tension: '380 V', tag: 'MR-L2-04', ubicacion: 'Línea de envasado 2' }
     ];
 
@@ -115,12 +118,16 @@ window.OT_CONF = (function () {
         checklist: (CHECK[o.s] || []).map(function (i) { return { item: i, ok: false }; }), avance: 0, avances: [], fotos: [],
         cotizacion: null, qa: null, despacho: null, evaluacion: null, mensajes: [], historial: [], garantiaHasta: null
       };
-      H(ot, base, o.k, 'Solicitud creada', 'Servicio: ' + svc(o.s));
+      if (o.rec) {
+        ot.origen = 'recepcion';
+        ot.recepcion = { guia: o.rec, fecha: ago(base), foto: null, yaEnTaller: false, garantia: false, user: 'u1' };
+        H(ot, base, 'u1', 'Equipo recibido en taller', 'Guía de despacho de ingreso N° ' + o.rec + ' · Servicio: ' + svc(o.s));
+      } else H(ot, base, o.k, 'Solicitud creada', 'Servicio: ' + svc(o.s));
       var step = Math.max(base / (idx + 1.5), 0.4);
       var d = base;
       function next() { d = Math.max(d - step, 0.05); return d; }
       if (idx >= 1) { next(); ot.fechas.asignada = ago(d); H(ot, d, 'u1', 'Solicitud aceptada y asignada', 'Técnico: ' + uname(o.t)); }
-      if (idx >= 2) { next(); ot.fechas.diagnostico = ago(d); H(ot, d, o.t, 'Equipo recibido e inicio de diagnóstico', ot.modalidad === 'taller' ? 'Equipo recibido en taller' : 'Visita en terreno'); }
+      if (idx >= 2) { next(); ot.fechas.diagnostico = ago(d); H(ot, d, o.t, o.rec ? 'Inicio de diagnóstico' : 'Equipo recibido e inicio de diagnóstico', o.rec ? 'Equipo ya recibido en taller' : ot.modalidad === 'taller' ? 'Equipo recibido en taller' : 'Visita en terreno'); }
       if (idx >= 3) {
         next(); ot.fechas.cotizacion = ago(d);
         ot.diagnostico = { texto: o.diag || 'Desgaste en rodamientos y sellos; aislación bajo el mínimo recomendado.', causa: o.causa || 'Ingreso de humedad por sello mecánico dañado.', recomendacion: 'Cambio de sellos y rodamientos, secado y barnizado del bobinado.', fecha: ago(d), user: o.t };
@@ -201,7 +208,7 @@ window.OT_CONF = (function () {
     mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e5', s: 'bombas', estado: 'entregada', t: 't3', dias: 20, p: 'alta', falla: 'Baja de caudal y vibración en bomba de drenaje.' });
     mk({ c: 'c1', k: 'k1', e: 'e3', s: 'motores', estado: 'coordinado', sinOC: true, t: 't1', dias: 16, falla: 'Motor con aislación baja tras inundación de sala.' });
     mk({ c: 'c3', k: 'k3', e: 'e7', s: 'ventiladores', estado: 'despacho', t: 't2', dias: 12, falla: 'Vibración excesiva en ventilador de secado.' });
-    mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e4', s: 'bobinado', estado: 'revision', t: 't1', dias: 14, p: 'critica', mo: 4200000, plazo: 12, falla: 'Falla a tierra en motor de media tensión de chancado.', msgs: [['k2', '¿Podemos tener el motor antes del 20? Tenemos detención programada.', false, 9], ['u1', 'Estamos priorizando su motor; le confirmamos fecha tras las pruebas finales.', false, 8.5], ['t1', 'Ojo: surge test con leve asimetría en fase W, revisar antes de entregar.', true, 2]] });
+    mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e4', s: 'bobinado', estado: 'revision', t: 't1', dias: 14, p: 'urgente', mo: 4200000, plazo: 12, falla: 'Falla a tierra en motor de media tensión de chancado.', msgs: [['k2', '¿Podemos tener el motor antes del 20? Tenemos detención programada.', false, 9], ['u1', 'Estamos priorizando su motor; le confirmamos fecha tras las pruebas finales.', false, 8.5], ['t1', 'Ojo: surge test con leve asimetría en fase W, revisar antes de entregar.', true, 2]] });
     mk({ c: 'c1', k: 'k1', e: 'e1', s: 'bombas', estado: 'ejecucion', t: 't3', dias: 9, avance: 55, falla: 'Ingreso de agua al motor de la bomba; protección de humedad activa.' });
     mk({ c: 'c3', k: 'k3', e: 'e8', s: 'motores', estado: 'aprobacion', t: 't1', dias: 6, falla: 'Motor del motorreductor se calienta.', mo: 320000 });
     mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e6', s: 'reductores', estado: 'cotizacion', t: 't3', dias: 5, falla: 'Fuga de aceite y ruido en reductor de correa 11.' });
@@ -209,6 +216,7 @@ window.OT_CONF = (function () {
     mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e4', s: 'ensayos', mod: 'terreno', estado: 'asignada', t: 't1', dias: 1.5, falla: 'Ensayos eléctricos preventivos al motor de respaldo.' });
     mk({ c: 'c3', k: 'k3', e: 'e7', s: 'alineacion', mod: 'terreno', estado: 'solicitada', dias: 0.6, p: 'alta', falla: 'Alineación del conjunto motor-ventilador después de cambio de base.', adj: ['foto_base_nueva.jpg'] });
     mk({ c: 'c1', k: 'k1', e: 'e3', s: 'balanceo', estado: 'solicitada', dias: 0.2, falla: 'Vibración en motor tras cambio de acoplamiento.' });
+    mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e9', s: 'motores', estado: 'diagnostico', t: 't1', dias: 1, p: 'emergencia', rec: 'GD-55120', falla: 'Motor de chancado llegó sin aviso previo, sin placa legible; no arranca.' });
 
     var notifs = [
       { id: 'n1', to: 'u1', otId: ots[11].id, texto: 'Nueva solicitud de Alimentos Lircay S.A.', fecha: ago(0.6), leida: false },
@@ -219,8 +227,8 @@ window.OT_CONF = (function () {
       { id: 'n6', to: 'k3', otId: ots[4].id, texto: 'Su equipo está listo para entrega. Coordine el despacho.', fecha: ago(1.5), leida: false },
       { id: 'n7', to: 'k2', otId: ots[2].id, texto: 'Su equipo fue despachado', fecha: ago(1), leida: false }
     ];
-    return { v: VERSION, emisoras: EMISORAS.map(function (x) { return JSON.parse(JSON.stringify(x)); }), clientes: clientes, users: users, equipos: equipos, ots: ots, notifs: notifs, bitacora: [], seq: n, creado: new Date().toISOString() };
+    return { v: VERSION, emisoras: EMISORAS.map(function (x) { return JSON.parse(JSON.stringify(x)); }), clientes: clientes, users: users, equipos: equipos, ots: ots, notifs: notifs, bitacora: [], seq: n, seqTag: 2, creado: new Date().toISOString() };
   }
 
-  return { SERVICIOS: SERVICIOS, CHECK: CHECK, PARAMS: PARAMS, UNITS: UNITS, FLOW: FLOW, ST: ST, DOCS: DOCS, DOC_EST: DOC_EST, EMISORAS: EMISORAS, VERSION: VERSION, seed: seed };
+  return { SERVICIOS: SERVICIOS, CHECK: CHECK, PARAMS: PARAMS, UNITS: UNITS, FLOW: FLOW, ST: ST, DOCS: DOCS, DOC_EST: DOC_EST, CRIT: CRIT, EMISORAS: EMISORAS, VERSION: VERSION, seed: seed };
 })();

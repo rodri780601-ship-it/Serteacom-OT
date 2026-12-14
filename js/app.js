@@ -51,7 +51,12 @@
     if (c >= 0) return '<span class="badge st-' + CLI_FLOW[c].st[0] + '">' + esc(CLI_FLOW[c].l) + '</span>';
     return '<span class="badge st-' + st + '">' + esc(C.ST[st].l) + '</span>';
   }
-  function prio(p) { return '<span class="prio prio-' + p + '">' + { normal: 'Normal', alta: 'Alta', critica: 'Crítica' }[p] + '</span>'; }
+  // Criticidad: siempre con etiqueta de texto (no solo color)
+  function critTxt(p) { var c = C.CRIT.filter(function (x) { return x.k === p; })[0]; return c ? c.t : 'Normal'; }
+  function prio(p) { return '<span class="prio prio-' + esc(p) + '">' + critTxt(p) + '</span>'; }
+  function critOpts(sel) { return C.CRIT.map(function (c) { return '<option value="' + c.k + '"' + (c.k === (sel || 'normal') ? ' selected' : '') + '>' + c.t + '</option>'; }).join(''); }
+  function serieTxt(e) { return e.sinSerie ? 'Sin serie legible' : (e.serie || '—'); }
+  function tagTxt(e) { return [e.tag, e.tagInterno].filter(Boolean).join(' · ') || '—'; }
   function eqName(e) { return esc(e.tipo + ' ' + e.marca + ' ' + e.modelo); }
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
   function pad2(n) { return String(n).padStart(2, '0'); }
@@ -207,6 +212,11 @@
     }
   };
 
+  MIG[2] = function (d) { // v2 → v3: criticidad con los niveles de Serteacom (la antigua «crítica» pasa a «urgente») y TAG interno
+    d.ots.forEach(function (o) { if (o.prioridad === 'critica') o.prioridad = 'urgente'; if (!o.prioridad) o.prioridad = 'normal'; });
+    d.seqTag = d.seqTag || 1;
+  };
+
   function load() {
     var raw = null;
     try { raw = localStorage.getItem(KEY) || localStorage.getItem(OLDKEY); } catch (e) {}
@@ -296,16 +306,77 @@
   function clientUsers(cid) { return DB.users.filter(function (u) { return u.rol === 'cliente' && u.clienteId === cid; }).map(function (u) { return u.id; }); }
 
   // ------------------------------------------------------------ acciones (formularios)
+  function validaPlanta(f, cid) {
+    var pl = planta(cid, f.plantaId);
+    if (!pl) return err('Seleccione la planta del cliente.');
+    if ((pl.supervisores || []).length && !superv(cid, pl.id, f.supervisorId)) return err('Seleccione el supervisor de la planta.');
+    var emId = ME.rol === 'jefe' ? f.emisoraId : DB.emisoras[0].id;
+    if (!byId(DB.emisoras, emId)) return err('Seleccione la empresa emisora.');
+    return { pl: pl, emId: emId };
+  }
+  function otNueva(cid, eid, f, pl, emId) {
+    var id = 'OT-' + new Date().getFullYear() + '-' + String(DB.seq++).padStart(4, '0');
+    return { id: id, clienteId: cid, solicitanteId: ME.rol === 'cliente' ? ME.id : (clientUsers(cid)[0] || ME.id), equipoId: eid, servicio: f.servicio, modalidad: f.modalidad || 'taller', prioridad: f.prioridad || 'normal',
+      emisoraId: emId, plantaId: pl.id, supervisorId: f.supervisorId || null, docs: docsIni(cli(cid)),
+      falla: f.falla, fechaRequerida: f.fechaReq ? diaISO(f.fechaReq) : null, adjuntos: [], estado: 'solicitada', tecnicoId: null,
+      creada: nowISO(), fechas: { solicitada: nowISO() }, plazoCompromiso: null, diagnostico: null, mediciones: [], repuestos: [], horas: [],
+      checklist: (C.CHECK[f.servicio] || []).map(function (i) { return { item: i, ok: false }; }), avance: 0, avances: [], fotos: [], cotizacion: null, qa: null, despacho: null, evaluacion: null, mensajes: [], historial: [], garantiaHasta: null };
+  }
+  // TAG interno para equipos sin número de serie legible: SRT-AAAA-NNNNN, único
+  function nuevoTagInterno() {
+    var t, y = new Date().getFullYear();
+    do { t = 'SRT-' + y + '-' + String(DB.seqTag++).padStart(5, '0'); } while (DB.equipos.some(function (e) { return e.tagInterno === t; }));
+    return t;
+  }
   var ACT = {
+    // Recepción en taller (solo jefe): equipo que llega sin solicitud previa, con guía de despacho de ingreso
+    recepcionTaller: function (o, f, form) {
+      if (!f.guia) return 'Indique el número de la guía de despacho de ingreso.';
+      var fe = fechaErr(f.fechaIngreso, 'la fecha de ingreso', true); if (fe) return err(fe);
+      var cid = f.clienteId; if (!byId(DB.clientes, cid)) return 'Seleccione el cliente.';
+      var rep = DB.ots.filter(function (x) { return x.clienteId === cid && x.recepcion && normTxt(x.recepcion.guia) === normTxt(f.guia); })[0];
+      if (rep) return err('Indique otra guía: la guía N° ' + f.guia + ' de este cliente ya está registrada en la orden ' + rep.id + '.');
+      var vp = validaPlanta(f, cid); if (vp.error) return vp;
+      if (!f.servicio) return 'Seleccione el servicio.';
+      if (!C.CRIT.some(function (c) { return c.k === f.prioridad; })) return 'Seleccione la criticidad.';
+      if (f.tecnicoId && user(f.tecnicoId).rol !== 'tecnico') return 'Seleccione un técnico válido.';
+      if (!f.falla) return 'Describa el estado del equipo al llegar y el trabajo solicitado.';
+      var eid = f.equipoId, tag = null;
+      if (eid === 'nuevo') {
+        if (!f.eTipo) return 'Indique al menos el tipo de equipo.';
+        if (f.tieneSerie !== 'si' && f.tieneSerie !== 'no') return 'Indique si el equipo tiene número de serie.';
+        if (f.tieneSerie === 'si' && !f.eSerie) return 'Indique el número de serie o marque que el equipo no tiene serie legible.';
+      } else if (!byId(DB.equipos, eid) || eq(eid).clienteId !== cid) return 'Seleccione un equipo del cliente o registre uno nuevo.';
+      if (eid === 'nuevo') {
+        eid = 'e' + Date.now();
+        var sinSerie = f.tieneSerie === 'no';
+        if (sinSerie) tag = nuevoTagInterno();
+        DB.equipos.push({ id: eid, clienteId: cid, plantaId: vp.pl.id, tipo: f.eTipo, marca: f.eMarca || '', modelo: f.eModelo || '', serie: sinSerie ? '' : f.eSerie, sinSerie: sinSerie, tagInterno: tag, potencia: f.ePot || '', tension: f.eTen || '', tag: f.eTag || '', ubicacion: f.eUbi || vp.pl.nombre });
+      }
+      var ot = otNueva(cid, eid, f, vp.pl, vp.emId), id = ot.id;
+      ot.origen = 'recepcion';
+      ot.recepcion = { guia: f.guia, fecha: diaISO(f.fechaIngreso), foto: form.__img || null, yaEnTaller: !!f.yaEnTaller, garantia: !!f.garantia, user: ME.id };
+      DB.ots.push(ot);
+      log(ot, 'Equipo recibido en taller', 'Guía de despacho de ingreso N° ' + f.guia + ' · Ingreso ' + fmtD(ot.recepcion.fecha) + ' · Servicio: ' + svc(f.servicio) + ' · Criticidad: ' + critTxt(ot.prioridad) +
+        (f.yaEnTaller ? ' · El equipo ya estaba en taller' : '') + (f.garantia ? ' · Ingreso por garantía' : '') + (tag ? ' · Sin serie legible: TAG interno ' + tag : '') + (form.__img ? ' · Foto de la guía adjunta' : ''));
+      if (f.tecnicoId) {
+        ot.tecnicoId = f.tecnicoId;
+        setState(ot, 'asignada'); setState(ot, 'diagnostico');
+        log(ot, 'Recepción asignada e inicio de diagnóstico', 'Técnico: ' + user(f.tecnicoId).nombre);
+        notify([f.tecnicoId], ot, 'Equipo recibido en taller: se le asignó la orden ' + id);
+      }
+      notify(clientUsers(cid), ot, 'Recibimos su equipo en nuestro taller (guía N° ' + f.guia + '). Orden ' + id);
+      mail(ot, clientUsers(cid), 'Recepción de equipo en taller, orden ' + id);
+      location.hash = tag ? '#/etiqueta/' + eid + '/' + id : '#/ot/' + id;
+      return 'Recepción registrada: orden ' + id + (tag ? ' · TAG interno ' + tag : '') + '.';
+    },
     nueva: function (o, f, form) {
       var cid = ME.rol === 'cliente' ? ME.clienteId : f.clienteId;
       if (!cid) return 'Seleccione un cliente.';
-      var pl = planta(cid, f.plantaId);
-      if (!pl) return 'Seleccione la planta del cliente.';
-      if ((pl.supervisores || []).length && !superv(cid, pl.id, f.supervisorId)) return 'Seleccione el supervisor de la planta.';
-      var emId = ME.rol === 'jefe' ? f.emisoraId : DB.emisoras[0].id;
-      if (!byId(DB.emisoras, emId)) return 'Seleccione la empresa emisora.';
+      var vp = validaPlanta(f, cid); if (vp.error) return vp;
+      var pl = vp.pl, emId = vp.emId;
       if (!f.servicio) return 'Seleccione el servicio requerido.';
+      if (!C.CRIT.some(function (c) { return c.k === f.prioridad; })) return 'Seleccione la criticidad.';
       if (f.fechaReq) { var fe = fechaErr(f.fechaReq, 'la fecha requerida'); if (fe) return err(fe); }
       var eid = f.equipoId;
       if (eid === 'nuevo' || !eid) {
@@ -314,12 +385,8 @@
         DB.equipos.push({ id: eid, clienteId: cid, plantaId: pl.id, tipo: f.eTipo, marca: f.eMarca || '', modelo: f.eModelo || '', serie: f.eSerie || '', potencia: f.ePot || '', tension: f.eTen || '', tag: f.eTag || '', ubicacion: f.eUbi || pl.nombre });
       }
       var files = Array.prototype.map.call(form.querySelector('[name=adj]').files || [], function (x) { return x.name; });
-      var id = 'OT-' + new Date().getFullYear() + '-' + String(DB.seq++).padStart(4, '0');
-      var ot = { id: id, clienteId: cid, solicitanteId: ME.rol === 'cliente' ? ME.id : (clientUsers(cid)[0] || ME.id), equipoId: eid, servicio: f.servicio, modalidad: f.modalidad, prioridad: f.prioridad,
-        emisoraId: emId, plantaId: pl.id, supervisorId: f.supervisorId || null, docs: docsIni(cli(cid)),
-        falla: f.falla, fechaRequerida: f.fechaReq ? diaISO(f.fechaReq) : null, adjuntos: files, estado: 'solicitada', tecnicoId: null,
-        creada: nowISO(), fechas: { solicitada: nowISO() }, plazoCompromiso: null, diagnostico: null, mediciones: [], repuestos: [], horas: [],
-        checklist: (C.CHECK[f.servicio] || []).map(function (i) { return { item: i, ok: false }; }), avance: 0, avances: [], fotos: [], cotizacion: null, qa: null, despacho: null, evaluacion: null, mensajes: [], historial: [], garantiaHasta: null };
+      var ot = otNueva(cid, eid, f, pl, emId), id = ot.id;
+      ot.adjuntos = files;
       if (f.oc) ot.docs.OC = { estado: 'recibido', numero: f.oc, fecha: nowISO(), archivo: null };
       DB.ots.push(ot);
       log(ot, ME.rol === 'cliente' ? 'Solicitud creada' : 'Solicitud creada por operaciones', 'Servicio: ' + svc(f.servicio) + ' · Planta: ' + pl.nombre + (f.oc ? ' · OC ' + f.oc : '') + (files.length ? ' · ' + files.length + ' adjunto(s)' : ''));
@@ -333,8 +400,11 @@
       if (f.emisoraId && !byId(DB.emisoras, f.emisoraId)) return 'Seleccione la empresa emisora.';
       o.tecnicoId = f.tecnicoId; o.prioridad = f.prioridad || o.prioridad;
       if (f.emisoraId && f.emisoraId !== o.emisoraId) { log(o, 'Dato modificado', 'Empresa emisora: «' + emisora(o.emisoraId).razon + '» → «' + emisora(f.emisoraId).razon + '»'); o.emisoraId = f.emisoraId; }
+      if (!C.CRIT.some(function (c) { return c.k === o.prioridad; })) return 'Seleccione la criticidad.';
       setState(o, 'asignada');
-      log(o, 'Solicitud aceptada y asignada', 'Técnico: ' + user(f.tecnicoId).nombre + (f.nota ? ' · Instrucción: ' + f.nota : ''));
+      log(o, 'Solicitud aceptada y asignada', 'Técnico: ' + user(f.tecnicoId).nombre + ' · Criticidad: ' + critTxt(o.prioridad) + (f.nota ? ' · Instrucción: ' + f.nota : ''));
+      // Recepción en taller: el equipo ya está aquí, no se vuelve a registrar su llegada
+      if (o.recepcion) { setState(o, 'diagnostico'); log(o, 'Inicio de diagnóstico', 'Equipo ya recibido en taller (guía N° ' + o.recepcion.guia + ')'); }
       if (f.nota) o.mensajes.push({ user: ME.id, texto: 'Instrucción para el técnico: ' + f.nota, interno: true, fecha: nowISO() });
       notify([f.tecnicoId], o, 'Se le asignó la orden ' + o.id);
       notify(clientUsers(o.clienteId), o, 'Su solicitud ' + o.id + ' fue aceptada');
@@ -613,15 +683,19 @@
   };
 
   // Formularios que solo puede enviar el jefe de operaciones (se comprueba también al guardar, no solo al mostrar)
-  var SOLO_JEFE = ['asignar', 'reasignar', 'rechazar', 'cotizar', 'aprobarQA', 'devolverQA', 'reaviso', 'despachar', 'cliente', 'clienteDatos', 'planta', 'supervisor', 'emisora', 'usuario'];
+  var SOLO_JEFE = ['recepcionTaller', 'asignar', 'reasignar', 'rechazar', 'cotizar', 'aprobarQA', 'devolverQA', 'reaviso', 'despachar', 'cliente', 'clienteDatos', 'planta', 'supervisor', 'emisora', 'usuario'];
   function runForm(form) {
     var name = form.getAttribute('data-form'), o = getOT(form.getAttribute('data-id'));
     var f = {};
     new FormData(form).forEach(function (v, k) { if (typeof v === 'string') f[k] = v.trim(); });
     if (name === 'foto') return addPhotos(o, form);
+    // Formularios con una imagen (data-thumb): primero se reduce la imagen y luego se procesa el formulario
+    var fi = form.querySelector('input[type=file][data-thumb]');
+    if (fi && fi.files[0] && !form.__img) { miniatura(fi.files[0], 640, function (data) { form.__img = { nombre: fi.files[0].name, data: data }; runForm(form); }); return; }
     if (form.hasAttribute('data-id') && (!o || !canSee(o))) { toast('No tiene acceso a esta orden.'); return; }
     if (SOLO_JEFE.indexOf(name) >= 0 && ME.rol !== 'jefe') { toast('Esta acción es solo para el jefe de operaciones.'); return; }
     var r = ACT[name](o, f, form), isError;
+    form.__img = null;
     if (r && r.error) { r = r.error; isError = true; }
     else isError = typeof r === 'string' && /^(Seleccione|Indique|Describa|Complete|Agregue|Registre|Quedan|Escriba|Elija)/.test(r);
     if (isError && name === 'clave') { var ce = form.querySelector('[data-loginerr]'); if (ce) { ce.textContent = r; ce.hidden = false; return; } }
@@ -630,6 +704,24 @@
   }
 
   // Fotos: se reducen a miniaturas para caber en el almacenamiento del navegador
+  // Reduce una imagen a miniatura (data URL) para caber en el almacenamiento del navegador
+  function miniatura(file, max, cb) {
+    if (!/^image\//.test(file.type)) return cb(null);
+    var rd = new FileReader();
+    rd.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, max / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        try { cb(cv.toDataURL('image/jpeg', 0.7)); } catch (e) { cb(null); }
+      };
+      img.onerror = function () { cb(null); };
+      img.src = rd.result;
+    };
+    rd.onerror = function () { cb(null); };
+    rd.readAsDataURL(file);
+  }
   function addPhotos(o, form) {
     var files = Array.prototype.slice.call(form.querySelector('input[type=file]').files || []);
     if (!files.length) { toast('Seleccione una o más fotos.'); return; }
@@ -639,20 +731,7 @@
         o.fotos.push({ nombre: file.name, data: data, fecha: nowISO(), user: ME.id });
         if (--left === 0) { log(o, 'Fotos agregadas', files.length + ' foto(s)'); save(); toast('Fotos agregadas.'); render(); }
       };
-      if (!/^image\//.test(file.type)) return done(null);
-      var rd = new FileReader();
-      rd.onload = function () {
-        var img = new Image();
-        img.onload = function () {
-          var s = Math.min(1, 240 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
-          cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
-          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-          try { done(cv.toDataURL('image/jpeg', 0.7)); } catch (e) { done(null); }
-        };
-        img.onerror = function () { done(null); };
-        img.src = rd.result;
-      };
-      rd.readAsDataURL(file);
+      miniatura(file, 240, done);
     });
   }
 
@@ -669,7 +748,7 @@
       var e = eq(o.equipoId), turn = myTurn(o);
       return '<tr class="click" data-href="#/ot/' + o.id + '" tabindex="0"><td class="nowrap"><strong>' + o.id + '</strong>' + (turn ? '<span class="sub turn">Requiere su acción</span>' : '') + '</td>' +
         '<td>' + eqName(e) + '<span class="sub">' + esc(svc(o.servicio)) + ' · ' + (o.modalidad === 'taller' ? 'Taller' : 'Terreno') + '</span></td>' +
-        (showCli ? '<td>' + esc(cli(o.clienteId).nombre) + '<span class="sub">' + esc(e.tag) + '</span></td>' : '<td>' + esc(e.tag) + '<span class="sub">' + esc(e.ubicacion) + '</span></td>') +
+        (showCli ? '<td>' + esc(cli(o.clienteId).nombre) + '<span class="sub">' + esc(tagTxt(e)) + '</span></td>' : '<td>' + esc(tagTxt(e)) + '<span class="sub">' + esc(e.ubicacion) + '</span></td>') +
         '<td>' + badge(o.estado) + (o.estado === 'ejecucion' && !isCli() ? '<span class="sub">Avance ' + o.avance + '%</span>' : '') + '</td>' +
         (showTec ? '<td>' + (o.tecnicoId ? esc(user(o.tecnicoId).nombre) : '<span class="muted">Sin asignar</span>') + '</td>' : '') +
         '<td>' + prio(o.prioridad) + '</td><td>' + slaHtml(o) + '</td><td class="nowrap muted small">' + rel(new Date(lastUpd(o)).toISOString()) + '</td></tr>';
@@ -749,12 +828,12 @@
       return fail('Esta cuenta no tiene el perfil «' + nombre + '». Seleccione el perfil que le corresponde.');
     }
     LOGIN.fails = 0; UI.perfil = perfil;
-    setMe(u.id); location.hash = '#/'; render(); toast('Bienvenido(a), ' + u.nombre + '.');
+    setMe(u.id); location.hash = UI.volver || '#/'; UI.volver = null; render(); toast('Bienvenido(a), ' + u.nombre + '.');
   }
 
   function navItems() {
     var mine = visibleOTs(), act = mine.filter(active).length, turn = mine.filter(myTurn).length;
-    if (ME.rol === 'jefe') return [['Operación'], ['#/', 'Panel', turn], ['#/tablero', 'Tablero'], ['#/ordenes', 'Órdenes de trabajo', act], ['#/nueva', 'Nueva orden'], ['#/documentos', 'Documentos pendientes', docsPend().length],
+    if (ME.rol === 'jefe') return [['Operación'], ['#/', 'Panel', turn], ['#/tablero', 'Tablero'], ['#/ordenes', 'Órdenes de trabajo', act], ['#/nueva', 'Nueva orden'], ['#/recepcion', 'Recepción en taller'], ['#/documentos', 'Documentos pendientes', docsPend().length],
       ['Gestión'], ['#/equipos', 'Equipos'], ['#/clientes', 'Clientes'], ['#/emisoras', 'Empresas emisoras'], ['#/tecnicos', 'Técnicos'], ['#/usuarios', 'Usuarios y accesos'], ['#/bitacora', 'Bitácora'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
     if (ME.rol === 'tecnico') return [['Mi trabajo'], ['#/', 'Mis trabajos', turn], ['#/ordenes', 'Todas mis órdenes', act], ['#/equipos', 'Historial de equipos'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
     return [['Mi cuenta'], ['#/', 'Inicio', turn], ['#/ordenes', 'Mis solicitudes', act], ['#/nueva', 'Nueva solicitud'], ['#/equipos', 'Mis equipos'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
@@ -836,7 +915,7 @@
       else if (UI.f.estado && UI.f.estado !== 'activas' && o.estado !== UI.f.estado) return false;
       if (UI.f.cliente && o.clienteId !== UI.f.cliente) return false;
       if (UI.f.tecnico && o.tecnicoId !== UI.f.tecnico) return false;
-      if (q) { var e = eq(o.equipoId); if ((o.id + ' ' + e.tipo + ' ' + e.marca + ' ' + e.modelo + ' ' + e.serie + ' ' + e.tag + ' ' + cli(o.clienteId).nombre + ' ' + svc(o.servicio) + ' ' + docNum(o, 'OC') + ' ' + docNum(o, 'HES') + ' ' + docNum(o, 'SOLPED')).toLowerCase().indexOf(q) < 0) return false; }
+      if (q) { var e = eq(o.equipoId); if ((o.id + ' ' + e.tipo + ' ' + e.marca + ' ' + e.modelo + ' ' + e.serie + ' ' + e.tag + ' ' + (e.tagInterno || '') + ' ' + (o.recepcion ? o.recepcion.guia : '') + ' ' + cli(o.clienteId).nombre + ' ' + svc(o.servicio) + ' ' + docNum(o, 'OC') + ' ' + docNum(o, 'HES') + ' ' + docNum(o, 'SOLPED')).toLowerCase().indexOf(q) < 0) return false; }
       return true;
     });
   }
@@ -903,7 +982,7 @@
     return head(ME.rol === 'cliente' ? 'Nueva solicitud de trabajo' : 'Nueva orden de trabajo', ME.rol === 'cliente' ? 'Mientras más datos del equipo nos entregue, más rápido podremos responder.' : 'Registre una solicitud recibida por teléfono o correo.') +
       '<form class="form panel" data-form="nueva" style="max-width:980px">' + clientePlantaFields() +
       '<fieldset><legend>Servicio</legend><div class="fgrid"><label class="f"><span>Servicio requerido <span class="req">*</span></span><select name="servicio" required><option value="">Seleccione…</option>' + C.SERVICIOS.map(function (s) { return '<option value="' + s.k + '">' + s.t + '</option>'; }).join('') + '</select></label>' +
-      '<label class="f">Prioridad<select name="prioridad"><option value="normal">Normal</option><option value="alta">Alta</option><option value="critica">Crítica (equipo detenido sin respaldo)</option></select></label>' +
+      '<label class="f">Criticidad<select name="prioridad">' + critOpts() + '</select></label>' +
       '<label class="f">Fecha requerida' + fDate('fechaReq', tomorrow) + '</label>' +
       '<div class="full"><span class="f" style="font-size:13.5px;font-weight:600;display:block;margin-bottom:6px">Modalidad</span><div class="radio-cards"><label><input type="radio" name="modalidad" value="taller" checked><span><strong>En taller Serteacom</strong><br><span class="hint">Enviamos o retiramos el equipo.</span></span></label><label><input type="radio" name="modalidad" value="terreno"><span><strong>En terreno</strong><br><span class="hint">El trabajo se hace en nuestras instalaciones.</span></span></label></div></div></div></fieldset>' +
       '<fieldset><legend>Equipo</legend><div class="fgrid"><label class="f full"><span>Equipo <span class="req">*</span></span><select name="equipoId" required data-pickeq><option value="">Seleccione…</option>' + eqs.map(function (e) { return '<option value="' + e.id + '" data-cli="' + e.clienteId + '" data-planta="' + (e.plantaId || '') + '">' + eqName(e) + ' · Serie ' + esc(e.serie) + ' · TAG ' + esc(e.tag) + '</option>'; }).join('') + '<option value="nuevo">+ Registrar un equipo nuevo</option></select></label></div>' +
@@ -976,7 +1055,7 @@
     var st = o.estado, r = ME.rol, h = '';
     var wait = function (txt) { return '<div class="waiting"><strong>En espera.</strong> ' + txt + (waitingFor(o) ? '<br><span class="small">Responsable: ' + esc(waitingFor(o)) + '</span>' : '') + '</div>'; };
     if (st === 'solicitada') {
-      if (r === 'jefe') h = '<div class="action-panel"><h2>Aceptar y asignar</h2>' + fForm('asignar', o, '<label class="f"><span>Técnico <span class="req">*</span></span><select name="tecnicoId" required><option value="">Seleccione…</option>' + tecOptions() + '</select></label><label class="f">Prioridad<select name="prioridad">' + ['normal', 'alta', 'critica'].map(function (p) { return '<option value="' + p + '"' + (p === o.prioridad ? ' selected' : '') + '>' + { normal: 'Normal', alta: 'Alta', critica: 'Crítica' }[p] + '</option>'; }).join('') + '</select></label><label class="f">Empresa emisora<select name="emisoraId">' + DB.emisoras.map(function (e) { return '<option value="' + e.id + '"' + (e.id === o.emisoraId ? ' selected' : '') + '>' + esc(e.razon) + '</option>'; }).join('') + '</select></label><label class="f">Instrucción para el técnico (interna)<textarea name="nota" style="min-height:70px"></textarea></label><button class="btn btn-p btn-block">Aceptar y asignar</button>') +
+      if (r === 'jefe') h = '<div class="action-panel"><h2>' + (o.recepcion ? 'Asignar técnico' : 'Aceptar y asignar') + '</h2>' + (o.recepcion ? '<div class="note">Equipo ya recibido en taller con la guía N° ' + esc(o.recepcion.guia) + '. Al asignar, la orden pasa directo a diagnóstico.</div>' : '') + fForm('asignar', o, '<label class="f"><span>Técnico <span class="req">*</span></span><select name="tecnicoId" required><option value="">Seleccione…</option>' + tecOptions() + '</select></label><label class="f">Criticidad<select name="prioridad">' + critOpts(o.prioridad) + '</select></label><label class="f">Empresa emisora<select name="emisoraId">' + DB.emisoras.map(function (e) { return '<option value="' + e.id + '"' + (e.id === o.emisoraId ? ' selected' : '') + '>' + esc(e.razon) + '</option>'; }).join('') + '</select></label><label class="f">Instrucción para el técnico (interna)<textarea name="nota" style="min-height:70px"></textarea></label><button class="btn btn-p btn-block">Aceptar y asignar</button>') +
         '<details><summary class="small" style="font-size:14px">Rechazar solicitud</summary>' + fForm('rechazar', o, '<label class="f"><span>Motivo (se informa al cliente) <span class="req">*</span></span><textarea name="motivo" required></textarea></label><button class="btn btn-bad btn-block">Rechazar</button>') + '</details></div>';
       else if (r === 'cliente') h = wait('Operaciones está revisando su solicitud.') + fForm('cancelar', o, '<input type="hidden" name="motivo" value="Cancelada por el cliente antes de ser aceptada"><button class="btn btn-g btn-sm">Cancelar solicitud</button>');
     } else if (st === 'asignada') {
@@ -1045,8 +1124,12 @@
   function tabResumen(o) {
     var e = eq(o.equipoId);
     var showDiag = o.diagnostico && (ME.rol !== 'cliente' || stIdx(o) >= 4);
-    return '<div class="stack"><section><h3 style="margin-bottom:10px">Solicitud</h3><dl class="kv"><dt>Falla o trabajo</dt><dd>' + esc(o.falla) + '</dd><dt>Fecha requerida</dt><dd>' + fmtD(o.fechaRequerida) + '</dd><dt>Orden de compra</dt><dd>' + esc(docNum(o, 'OC') || '—') + '</dd><dt>Adjuntos</dt><dd>' + (o.adjuntos.length ? o.adjuntos.map(esc).join(', ') : '—') + '</dd></dl></section>' +
-      '<section><h3 style="margin-bottom:10px">Equipo</h3><dl class="kv"><dt>Equipo</dt><dd>' + eqName(e) + '</dd><dt>Serie</dt><dd>' + esc(e.serie || '—') + '</dd><dt>Potencia / tensión</dt><dd>' + esc((e.potencia || '—') + ' / ' + (e.tension || '—')) + '</dd><dt>TAG / ubicación</dt><dd>' + esc((e.tag || '—') + ' · ' + (e.ubicacion || '—')) + '</dd><dt>Historial</dt><dd><a href="#/equipo/' + e.id + '">Ver ' + DB.ots.filter(function (x) { return x.equipoId === e.id; }).length + ' orden(es) de este equipo →</a></dd></dl></section>' +
+    var rc = o.recepcion;
+    return '<div class="stack">' + (rc ? '<section><h3 style="margin-bottom:10px">Recepción en taller</h3><dl class="kv"><dt>Guía de despacho de ingreso</dt><dd>N° ' + esc(rc.guia) + '</dd><dt>Fecha de ingreso</dt><dd>' + fmtD(rc.fecha) + (rc.yaEnTaller ? ' · el equipo ya estaba en taller' : '') + '</dd>' +
+      '<dt>Ingreso por garantía</dt><dd>' + (rc.garantia ? 'Sí' : 'No') + '</dd><dt>Registró</dt><dd>' + esc(user(rc.user).nombre) + '</dd>' +
+      (rc.foto ? '<dt>Foto de la guía</dt><dd><div class="thumbs"><figure>' + (rc.foto.data ? '<img src="' + rc.foto.data + '" alt="Foto de la guía de despacho ' + esc(rc.guia) + '">' : '<span class="noimg">Foto</span>') + '<figcaption>' + esc(rc.foto.nombre) + '</figcaption></figure></div></dd>' : '') + '</dl></section>' : '') +
+      '<section><h3 style="margin-bottom:10px">' + (rc ? 'Trabajo solicitado' : 'Solicitud') + '</h3><dl class="kv"><dt>Falla o trabajo</dt><dd>' + esc(o.falla) + '</dd><dt>Fecha requerida</dt><dd>' + fmtD(o.fechaRequerida) + '</dd><dt>Orden de compra</dt><dd>' + esc(docNum(o, 'OC') || '—') + '</dd><dt>Adjuntos</dt><dd>' + (o.adjuntos.length ? o.adjuntos.map(esc).join(', ') : '—') + '</dd></dl></section>' +
+      '<section><h3 style="margin-bottom:10px">Equipo</h3><dl class="kv"><dt>Equipo</dt><dd>' + eqName(e) + '</dd><dt>Serie</dt><dd>' + esc(serieTxt(e)) + '</dd><dt>Potencia / tensión</dt><dd>' + esc((e.potencia || '—') + ' / ' + (e.tension || '—')) + '</dd><dt>TAG / ubicación</dt><dd>' + esc(tagTxt(e) + ' · ' + (e.ubicacion || '—')) + (e.tagInterno && !isCli() ? ' · <a href="#/etiqueta/' + e.id + '">Etiqueta QR</a>' : '') + '</dd><dt>Historial</dt><dd><a href="#/equipo/' + e.id + '">Ver ' + DB.ots.filter(function (x) { return x.equipoId === e.id; }).length + ' orden(es) de este equipo →</a></dd></dl></section>' +
       (showDiag ? '<section><h3 style="margin-bottom:10px">Diagnóstico</h3><dl class="kv"><dt>Diagnóstico</dt><dd>' + esc(o.diagnostico.texto) + '</dd><dt>Causa probable</dt><dd>' + esc(o.diagnostico.causa || '—') + '</dd><dt>Recomendación</dt><dd>' + esc(o.diagnostico.recomendacion || '—') + '</dd><dt>Registrado por</dt><dd>' + esc(user(o.diagnostico.user).nombre) + ' · ' + fmtDT(o.diagnostico.fecha) + '</dd></dl></section>' : '<section><h3 style="margin-bottom:10px">Diagnóstico</h3><p class="muted small">' + (isCli() ? 'El diagnóstico estará disponible cuando reciba la cotización.' : 'Pendiente: el técnico aún no registra el diagnóstico.') + '</p></section>') +
       (stIdx(o) >= 5 && !isCli() ? '<section><h3 style="margin-bottom:10px">Avance</h3><div class="progress" style="margin-bottom:10px"><span style="width:' + o.avance + '%"></span></div>' + avancesList(o) + '</section>' : '') + '</div>';
   }
@@ -1170,10 +1253,48 @@
     var os = DB.ots.filter(function (o) { return o.equipoId === id && canSee(o); });
     var meds = []; os.forEach(function (o) { o.mediciones.forEach(function (m) { if (ME.rol !== 'cliente' || m.etapa === 'Final') meds.push([o, m]); }); });
     meds.sort(function (a, b) { return a[1].fecha < b[1].fecha ? 1 : -1; });
-    return '<div class="row" style="margin-bottom:10px"><a href="#/equipos" class="small">← Volver a equipos</a></div>' + head(eqName(e), esc(cli(e.clienteId).nombre) + ' · Serie ' + esc(e.serie) + ' · TAG ' + esc(e.tag), ME.rol !== 'tecnico' ? '<a class="btn btn-p" href="#/nueva">Solicitar servicio</a>' : '') +
+    return '<div class="row" style="margin-bottom:10px"><a href="#/equipos" class="small">← Volver a equipos</a></div>' + head(eqName(e), esc(cli(e.clienteId).nombre) + ' · Serie ' + esc(serieTxt(e)) + ' · TAG ' + esc(tagTxt(e)), (ME.rol !== 'cliente' ? '<a class="btn btn-o" href="#/etiqueta/' + e.id + '">Imprimir etiqueta QR</a>' : '') + (ME.rol !== 'tecnico' ? '<a class="btn btn-p" href="#/nueva">Solicitar servicio</a>' : '')) +
       '<div class="cols"><div class="stack"><section class="panel"><h2 style="margin-bottom:12px">Órdenes de este equipo</h2>' + otTable(os) + '</section>' +
       '<section class="panel"><h2 style="margin-bottom:12px">Historial de mediciones</h2>' + (meds.length ? '<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Orden</th><th>Parámetro</th><th>Etapa</th><th>Valor</th></tr></thead><tbody>' + meds.map(function (x) { return '<tr><td>' + fmtD(x[1].fecha) + '</td><td><a href="#/ot/' + x[0].id + '">' + x[0].id + '</a></td><td>' + esc(x[1].param) + '</td><td>' + esc(x[1].etapa) + '</td><td><strong>' + esc(x[1].valor) + '</strong> ' + esc(x[1].unidad) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted small">Sin mediciones registradas.</p>') + '</section></div>' +
-      '<aside class="panel"><h2 style="margin-bottom:12px">Ficha del equipo</h2><dl class="kv" style="grid-template-columns:110px 1fr"><dt>Tipo</dt><dd>' + esc(e.tipo) + '</dd><dt>Marca</dt><dd>' + esc(e.marca) + '</dd><dt>Modelo</dt><dd>' + esc(e.modelo) + '</dd><dt>Serie</dt><dd>' + esc(e.serie) + '</dd><dt>Potencia</dt><dd>' + esc(e.potencia) + '</dd><dt>Tensión</dt><dd>' + esc(e.tension) + '</dd><dt>TAG</dt><dd>' + esc(e.tag) + '</dd><dt>Planta</dt><dd>' + esc((planta(e.clienteId, e.plantaId) || {}).nombre || '—') + '</dd><dt>Ubicación</dt><dd>' + esc(e.ubicacion) + '</dd><dt>Intervenciones</dt><dd>' + os.length + '</dd></dl></aside></div>';
+      '<aside class="panel"><h2 style="margin-bottom:12px">Ficha del equipo</h2><dl class="kv" style="grid-template-columns:110px 1fr"><dt>Tipo</dt><dd>' + esc(e.tipo) + '</dd><dt>Marca</dt><dd>' + esc(e.marca) + '</dd><dt>Modelo</dt><dd>' + esc(e.modelo) + '</dd><dt>Serie</dt><dd>' + esc(serieTxt(e)) + '</dd><dt>Potencia</dt><dd>' + esc(e.potencia) + '</dd><dt>Tensión</dt><dd>' + esc(e.tension) + '</dd><dt>TAG cliente</dt><dd>' + esc(e.tag || '—') + '</dd>' + (e.tagInterno ? '<dt>TAG interno</dt><dd>' + esc(e.tagInterno) + '</dd>' : '') + '<dt>Planta</dt><dd>' + esc((planta(e.clienteId, e.plantaId) || {}).nombre || '—') + '</dd><dt>Ubicación</dt><dd>' + esc(e.ubicacion) + '</dd><dt>Intervenciones</dt><dd>' + os.length + '</dd></dl></aside></div>';
+  }
+
+  // ---------- Recepción en taller (jefe)
+  function viewRecepcion() {
+    var eqs = DB.equipos.map(function (e) { return '<option value="' + e.id + '" data-cli="' + e.clienteId + '" data-planta="' + (e.plantaId || '') + '" hidden>' + eqName(e) + ' · ' + esc(e.sinSerie ? 'Sin serie' : 'Serie ' + e.serie) + ' · TAG ' + esc(tagTxt(e)) + '</option>'; }).join('');
+    return head('Recepción en taller', 'Equipos que llegan físicamente sin solicitud previa. Se registra la guía de despacho de ingreso y la orden queda visible para el cliente en su portal.') +
+      '<form class="form panel" data-form="recepcionTaller" style="max-width:980px">' +
+      '<fieldset><legend>Guía de despacho de ingreso</legend><div class="fgrid">' +
+      '<label class="f"><span>N° de guía de despacho <span class="req">*</span></span><input name="guia" required autocomplete="off"></label>' +
+      '<label class="f"><span>Fecha de ingreso <span class="req">*</span></span>' + fDate('fechaIngreso', hoy(), { req: true, noFutura: true }) + '</label>' +
+      '<label class="f">Foto de la guía<input type="file" name="fotoGuia" accept="image/*" capture="environment" data-thumb></label>' +
+      '<div class="stack" style="gap:6px;align-self:end"><label class="check"><input type="checkbox" name="yaEnTaller"> El equipo ya estaba en taller</label><label class="check"><input type="checkbox" name="garantia"> Ingreso por garantía</label></div></div></fieldset>' +
+      clientePlantaFields() +
+      '<fieldset><legend>Equipo</legend><div class="fgrid"><label class="f full"><span>Equipo <span class="req">*</span></span><select name="equipoId" required data-pickeq><option value="">Seleccione…</option>' + eqs + '<option value="nuevo">+ Registrar un equipo nuevo</option></select><span class="hint">Se muestran los equipos del cliente elegido.</span></label></div>' +
+      '<div class="fgrid" data-neweq hidden style="margin-top:14px"><label class="f"><span>Tipo de equipo <span class="req">*</span></span><input name="eTipo" list="tipos"><datalist id="tipos"><option>Bomba sumergible</option><option>Bomba centrífuga</option><option>Motor eléctrico</option><option>Reductor</option><option>Motorreductor</option><option>Ventilador centrífugo</option><option>Generador</option></datalist></label>' +
+      '<label class="f">Marca<input name="eMarca"></label><label class="f">Modelo<input name="eModelo"></label>' +
+      '<div class="full"><span class="flabel">¿Tiene número de serie legible? <span class="req">*</span></span><div class="radio-cards"><label><input type="radio" name="tieneSerie" value="si" checked data-tieneserie><span><strong>Sí</strong><br><span class="hint">Se registra el número de la placa.</span></span></label><label><input type="radio" name="tieneSerie" value="no" data-tieneserie><span><strong>No</strong><br><span class="hint">Se genera un TAG interno SRT-AAAA-NNNNN y una etiqueta con código QR.</span></span></label></div></div>' +
+      '<label class="f" data-serieinput><span>N° de serie <span class="req">*</span></span><input name="eSerie"></label><label class="f">Potencia<input name="ePot" placeholder="Ej.: 45 kW o 60 HP"></label><label class="f">Tensión<input name="eTen" placeholder="Ej.: 380 V"></label><label class="f">TAG del cliente<input name="eTag"></label><label class="f">Ubicación<input name="eUbi"></label></div></fieldset>' +
+      '<fieldset><legend>Trabajo</legend><div class="fgrid"><label class="f"><span>Servicio <span class="req">*</span></span><select name="servicio" required><option value="">Seleccione…</option>' + C.SERVICIOS.map(function (s) { return '<option value="' + s.k + '">' + s.t + '</option>'; }).join('') + '</select></label>' +
+      '<label class="f"><span>Criticidad <span class="req">*</span></span><select name="prioridad" required>' + critOpts() + '</select></label>' +
+      '<label class="f">Técnico<select name="tecnicoId"><option value="">Asignar después</option>' + tecOptions() + '</select><span class="hint">Con técnico, la orden pasa directo a diagnóstico.</span></label>' +
+      '<label class="f full"><span>Estado del equipo al llegar y trabajo solicitado <span class="req">*</span></span><textarea name="falla" required placeholder="Golpes, piezas faltantes, placa ilegible, síntomas informados por el cliente…"></textarea></label></div></fieldset>' +
+      '<div class="row"><button class="btn btn-p" type="submit">Registrar recepción</button><a class="btn btn-g" href="#/">Cancelar</a></div></form>';
+  }
+  // Etiqueta imprimible con código QR que abre la ficha del equipo
+  function viewEtiqueta(eid, otId) {
+    var e = eq(eid);
+    if (!e.id) return '<div class="empty">No se encontró el equipo.</div>';
+    var url = location.href.split('#')[0] + '#/equipo/' + e.id, pl = planta(e.clienteId, e.plantaId);
+    var qr = ''; try { qr = window.OT_QR.svg(url, { escala: 3, etiqueta: 'Código QR de la ficha del equipo' }); } catch (x) { qr = '<p class="small">No se pudo generar el código QR.</p>'; }
+    return '<div class="row no-print" style="justify-content:space-between;margin-bottom:14px"><a href="' + (otId ? '#/ot/' + esc(otId) : '#/equipo/' + e.id) + '" class="small">← ' + (otId ? 'Continuar a la orden ' + esc(otId) : 'Volver a la ficha del equipo') + '</a><button class="btn btn-p" data-act="print">Imprimir etiqueta</button></div>' +
+      (otId && e.tagInterno ? '<div class="note ok no-print" style="margin-bottom:14px">Se generó el TAG interno <strong>' + esc(e.tagInterno) + '</strong> porque el equipo no tiene número de serie legible. Imprima esta etiqueta y péguela en el equipo.</div>' : '') +
+      '<article class="etiqueta"><div class="et-txt"><div class="row" style="gap:8px"><span class="brand-mark">' + GEAR + '</span><strong class="report-logo">SERTEACOM</strong></div>' +
+      '<div class="et-tag">' + esc(e.tagInterno || e.tag || e.serie || e.id) + '</div><div><strong>' + eqName(e) + '</strong></div>' +
+      '<div class="small">' + esc(cli(e.clienteId).nombre) + (pl ? ' · ' + esc(pl.nombre) : '') + '</div>' +
+      '<div class="small">' + esc(e.sinSerie ? 'Sin serie legible' : 'Serie ' + e.serie) + (e.potencia ? ' · ' + esc(e.potencia) : '') + (e.tension ? ' · ' + esc(e.tension) : '') + '</div></div>' +
+      '<div class="et-qr">' + qr + '<span class="small">Escanee para ver la ficha</span></div></article>' +
+      '<p class="muted small no-print" style="margin-top:12px">El código abre la ficha del equipo (' + esc(url) + '). Desde otros dispositivos funciona cuando el sistema está publicado en un servidor.</p>';
   }
 
   // ---------- Documentos pendientes (jefe)
@@ -1320,7 +1441,7 @@
   function render() {
     var app = document.getElementById('app');
     TBL = 0;
-    if (!ME) { app.innerHTML = viewLogin(); document.title = 'Ingresar · Serteacom OT'; return; }
+    if (!ME) { if (location.hash && location.hash !== '#/' && location.hash !== '#') UI.volver = location.hash; app.innerHTML = viewLogin(); document.title = 'Ingresar · Serteacom OT'; return; }
     if (ME.cambiarClave) { app.innerHTML = viewClave(); document.title = 'Cree su contraseña · Serteacom OT'; return; }
     var p = (location.hash.replace(/^#\/?/, '') || '').split('/');
     var v, t = 'Serteacom OT';
@@ -1334,6 +1455,8 @@
       case 'equipos': v = viewEquipos(); t = 'Equipos'; break;
       case 'equipo': v = viewEquipo(p[1]); t = 'Equipo'; break;
       case 'clientes': v = ME.rol === 'jefe' ? viewClientes() : viewHome(); t = 'Clientes'; break;
+      case 'recepcion': v = ME.rol === 'jefe' ? viewRecepcion() : viewHome(); t = 'Recepción en taller'; break;
+      case 'etiqueta': v = ME.rol !== 'cliente' ? viewEtiqueta(p[1], p[2]) : viewHome(); t = 'Etiqueta del equipo'; break;
       case 'cliente': v = ME.rol === 'jefe' ? viewCliente(p[1]) : viewHome(); t = 'Cliente'; break;
       case 'emisoras': v = ME.rol === 'jefe' ? viewEmisoras() : viewHome(); t = 'Empresas emisoras'; break;
       case 'documentos': v = ME.rol === 'jefe' ? viewDocsPend() : viewHome(); t = 'Documentos pendientes'; break;
@@ -1429,6 +1552,7 @@
     if (t.hasAttribute('data-filter')) { UI.f[t.getAttribute('data-filter')] = t.value; UI.pg = {}; render(); return; }
     if (t.hasAttribute('data-monto') && !montoErr(t.value, '', true) && t.value) { t.value = fmtN(monto(t.value)); return; }
     if (t.hasAttribute('data-pickplanta')) { elegirPlanta(t.form); return; }
+    if (t.hasAttribute('data-tieneserie')) { var si = t.form.querySelector('[data-serieinput]'); if (si) si.hidden = t.value === 'no'; return; }
     if (t.hasAttribute('data-check')) {
       var o = getOT(t.getAttribute('data-id')), i = +t.getAttribute('data-check');
       o.checklist[i].ok = t.checked; log(o, t.checked ? 'Tarea completada' : 'Tarea desmarcada', o.checklist[i].item); save(); render(); return;
