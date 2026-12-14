@@ -4,23 +4,25 @@
 <meta charset="utf-8">
 <title>Manual de uso · Serteacom OT</title>
 <!-- Fuente del manual en PDF. Para regenerar el PDF: python manual/herramientas/generar.py -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Michroma&family=Montserrat:wght@700;800&display=swap" rel="stylesheet">
 <style>
 @page { size: A4; margin: 17mm 16mm 18mm 16mm;
-  @bottom-left { content: "Serteacom OT · Manual de uso · Maqueta funcional"; font: 8pt "Segoe UI", Arial, sans-serif; color: #6B7682; }
-  @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt "Segoe UI", Arial, sans-serif; color: #6B7682; } }
+  @bottom-left { content: "Serteacom OT · Manual de uso · Maqueta funcional"; font: 8pt Inter, "Segoe UI", Arial, sans-serif; color: #5A6572; }
+  @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt Inter, "Segoe UI", Arial, sans-serif; color: #5A6572; } }
 @page portada { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } }
-:root { --navy:#0E1B2A; --orange:#F07D1A; --orange-d:#B2530B; --ink:#1A2430; --muted:#4A5664; --line:#D9DDD6; --ground:#F3F4F1; --info:#1F4F82; --info-bg:#E5EEF8; --warn:#8A5A00; --warn-bg:#FFF1D6; }
+:root { --navy:#002448; --steel:#0C3054; --gold:#EEC627; --link:#0B5FA0; --aviso:#5C4600; --aviso-bg:#FFF6D6; --on-dark:#C9D2DC; --borde-oscuro:#2C4A6A; --white:#fff; --fila:#F7F8F6; --punteado:#9AA4AE; --gold-tinte:rgba(238,198,39,.12); --ink:#1A2430; --muted:#4A5664; --line:#D9DDD6; --ground:#F3F4F1; --info:#1F4F82; --info-bg:#E5EEF8; --warn:#8A5A00; --warn-bg:#FFF1D6; }
 * { box-sizing: border-box; }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; font-size: 10pt; line-height: 1.45; color: var(--ink); counter-reset: fig; }
-h1, h2, h3 { color: var(--navy); line-height: 1.2; break-after: avoid; page-break-after: avoid; }
-h1 { font-size: 22pt; margin: 0 0 4mm; padding-bottom: 3mm; border-bottom: 1.2mm solid var(--orange); }
+body { margin: 0; font-family: Inter, "Segoe UI", Arial, sans-serif; font-size: 10pt; line-height: 1.45; color: var(--ink); counter-reset: fig; }
+h1, h2, h3 { font-family: Montserrat, "Segoe UI", sans-serif; font-weight: 700; color: var(--navy); line-height: 1.2; break-after: avoid; page-break-after: avoid; }
+h1 { font-size: 22pt; margin: 0 0 4mm; padding-bottom: 3mm; border-bottom: 1.2mm solid var(--gold); }
 h2 { font-size: 13.5pt; margin: 7mm 0 2.5mm; }
 h3 { font-size: 11pt; margin: 5mm 0 2mm; }
 p { margin: 0 0 2.5mm; }
 ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
 li { margin-bottom: 1mm; }
-a { color: var(--orange-d); text-decoration: none; }
+a { color: var(--link); text-decoration: none; }
 b, strong { color: var(--navy); }
 .capitulo { break-before: page; page-break-before: always; }
 .intro { color: var(--muted); font-size: 10.5pt; margin-bottom: 4mm; }
@@ -45,42 +47,42 @@ figcaption::before { content: "Figura " counter(fig) ". "; font-weight: 700; col
 /* Pasos numerados */
 ol.pasos { list-style: none; padding: 0; counter-reset: paso; }
 ol.pasos > li { counter-increment: paso; position: relative; padding-left: 8.5mm; margin-bottom: 2mm; }
-ol.pasos > li::before { content: counter(paso); position: absolute; left: 0; top: 0.2mm; width: 5.6mm; height: 5.6mm; border-radius: 50%; background: var(--orange); color: var(--navy); font-weight: 700; font-size: 8.5pt; text-align: center; line-height: 5.6mm; }
+ol.pasos > li::before { content: counter(paso); position: absolute; left: 0; top: 0.2mm; width: 5.6mm; height: 5.6mm; border-radius: 50%; background: var(--gold); color: var(--navy); font-weight: 700; font-size: 8.5pt; text-align: center; line-height: 5.6mm; }
 /* Notas destacadas */
 .nota { border-left: 1.4mm solid var(--info); background: var(--info-bg); padding: 2.5mm 4mm; border-radius: 1mm; margin: 3mm 0 4mm; font-size: 9.5pt; }
-.nota.aviso { border-color: var(--orange); background: var(--warn-bg); }
+.nota.aviso { border-color: var(--gold); background: var(--aviso-bg); color: var(--aviso); }
 .nota b:first-child { display: block; margin-bottom: 0.5mm; }
 /* Tablas */
 table { width: 100%; border-collapse: collapse; margin: 2mm 0 5mm; font-size: 9pt; }
-th { background: var(--navy); color: #fff; text-align: left; padding: 1.8mm 2.5mm; font-weight: 600; }
+th { background: var(--navy); color: var(--white); text-align: left; padding: 1.8mm 2.5mm; font-weight: 600; }
 td { border-bottom: 0.3mm solid var(--line); padding: 1.6mm 2.5mm; vertical-align: top; }
-tr:nth-child(even) td { background: #F7F8F6; }
+tr:nth-child(even) td { background: var(--fila); }
 td:first-child { font-weight: 600; color: var(--navy); }
 code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2mm 1.2mm; border-radius: 0.8mm; font-size: 9pt; }
 .etiqueta { display: inline-block; padding: 0.2mm 2mm; border-radius: 3mm; font-size: 8.5pt; font-weight: 600; background: var(--ground); }
 .punto { display: inline-block; width: 2.6mm; height: 2.6mm; border-radius: 50%; vertical-align: -0.2mm; margin-right: 1mm; }
 /* Portada */
-.portada { page: portada; height: 297mm; background: var(--navy); color: #C9D2DC; padding: 28mm 22mm; display: flex; flex-direction: column; justify-content: space-between; }
-.portada .marca { display: flex; align-items: center; gap: 4mm; font-size: 14pt; font-weight: 800; letter-spacing: 0.08em; color: #fff; }
-.portada .marca span { width: 11mm; height: 11mm; border-radius: 2mm; background: var(--orange); display: inline-block; }
-.portada h1 { color: #fff; font-size: 34pt; border: 0; margin: 0 0 5mm; padding: 0; }
-.portada .sub { font-size: 14pt; color: #fff; margin-bottom: 10mm; }
+.portada { page: portada; height: 297mm; background: var(--navy); color: var(--on-dark); padding: 28mm 22mm; display: flex; flex-direction: column; justify-content: space-between; }
+.portada .marca { display: flex; align-items: center; gap: 4mm; font-family: Michroma, "Segoe UI", sans-serif; font-size: 14pt; font-weight: 400; letter-spacing: 0.08em; color: var(--gold); }
+.portada .marca span { width: 11mm; height: 11mm; border-radius: 2mm; background: var(--gold); display: inline-block; }
+.portada h1 { color: var(--white); font-size: 34pt; font-weight: 800; border: 0; margin: 0 0 5mm; padding: 0; }
+.portada .sub { font-size: 14pt; color: var(--white); margin-bottom: 10mm; }
 .portada .perfiles { display: flex; gap: 4mm; }
-.portada .perfiles div { flex: 1; border: 0.4mm solid #33475C; border-radius: 2mm; padding: 4mm; font-size: 9.5pt; }
-.portada .perfiles b { color: #F59A45; display: block; font-size: 11pt; margin-bottom: 1mm; }
-.portada .aviso { border: 0.6mm solid var(--orange); border-left-width: 2mm; background: rgba(240,125,26,.14); border-radius: 2mm; padding: 4mm 5mm; color: #fff; font-size: 10pt; }
-.portada .aviso b { color: #F59A45; display: block; letter-spacing: 0.05em; }
-.portada .pie { font-size: 9pt; display: flex; justify-content: space-between; border-top: 0.3mm solid #33475C; padding-top: 4mm; }
+.portada .perfiles div { flex: 1; border: 0.4mm solid var(--borde-oscuro); border-radius: 2mm; padding: 4mm; font-size: 9.5pt; }
+.portada .perfiles b { font-family: Montserrat, sans-serif; color: var(--gold); display: block; font-size: 11pt; margin-bottom: 1mm; }
+.portada .aviso { border: 0.6mm solid var(--gold); border-left-width: 2mm; background: var(--gold-tinte); border-radius: 2mm; padding: 4mm 5mm; color: var(--white); font-size: 10pt; }
+.portada .aviso b { font-family: Montserrat, sans-serif; color: var(--gold); display: block; letter-spacing: 0.05em; }
+.portada .pie { font-size: 9pt; display: flex; justify-content: space-between; border-top: 0.3mm solid var(--borde-oscuro); padding-top: 4mm; }
 /* Índice */
 .toc { columns: 1; }
 .toc ol { list-style: none; padding: 0; margin: 0; }
-.toc > ol > li { margin: 3.2mm 0 1mm; font-weight: 700; color: var(--navy); font-size: 10.5pt; }
-.toc li li { font-weight: 400; font-size: 9.5pt; margin: 0.8mm 0 0.8mm 7mm; color: var(--ink); }
+.toc > ol > li { margin: 3.2mm 0 1mm; font-family: Montserrat, sans-serif; font-weight: 700; color: var(--navy); font-size: 10.5pt; }
+.toc li li { font-family: Inter, "Segoe UI", sans-serif; font-weight: 400; font-size: 9.5pt; margin: 0.8mm 0 0.8mm 7mm; color: var(--ink); }
 .toc a { color: inherit; display: flex; gap: 2mm; }
 .toc a .t { flex: none; }
-.toc a .r { flex: 1; border-bottom: 0.3mm dotted #9AA4AE; margin-bottom: 1.2mm; }
+.toc a .r { flex: 1; border-bottom: 0.3mm dotted var(--punteado); margin-bottom: 1.2mm; }
 .toc a .p { flex: none; min-width: 6mm; text-align: right; }
-.marca-fin { color: #fff; font-size: 1pt; }
+.marca-fin { color: var(--white); font-size: 1pt; }
 </style>
 </head>
 <body>
@@ -251,7 +253,7 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
   <p>Más abajo hay dos zonas:</p>
   <ul>
     <li><b>Pestañas</b> (izquierda): <b>Resumen y diagnóstico</b>, <b>Cotización</b>, <b>Trabajo técnico</b> (jefe y técnico), <b>Calidad y entrega</b> (para el cliente, <b>Entrega</b>), <b>Mensajes</b> y <b>Trazabilidad</b> (solo jefe).</li>
-    <li><b>Panel de acción</b> (derecha): si la orden requiere una acción suya, aparece un recuadro con borde naranja y el formulario para hacerla. Si no, aparece un recuadro <b>«En espera»</b> que indica qué falta y quién es el responsable. Debajo están los <b>contactos</b> de la orden.</li>
+    <li><b>Panel de acción</b> (derecha): si la orden requiere una acción suya, aparece un recuadro con borde amarillo y el formulario para hacerla. Si no, aparece un recuadro <b>«En espera»</b> que indica qué falta y quién es el responsable. Debajo están los <b>contactos</b> de la orden.</li>
   </ul>
   <p>El botón <b>Informe técnico</b> de la cabecera abre el informe imprimible (ver 4.12).</p>
 
@@ -287,7 +289,7 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
 
   <div class="bloque">
   <h2 id="c4-2">4.2 Órdenes de trabajo</h2>
-  <p>Lista todas las órdenes, separadas en dos recuadros: <b>Sin asignar</b> (borde naranja: solicitudes que aún no tienen técnico) y <b>Asignadas</b> (borde azul). Cada recuadro muestra cuántas órdenes contiene.</p>
+  <p>Lista todas las órdenes, separadas en dos recuadros: <b>Sin asignar</b> (borde amarillo: solicitudes que aún no tienen técnico) y <b>Asignadas</b> (borde azul). Cada recuadro muestra cuántas órdenes contiene.</p>
   <figure class="ancho"><img src="img/jefe-ordenes.jpg" alt="Órdenes de trabajo"><figcaption>Lista de órdenes del jefe, separada entre sin asignar y asignadas (se muestran solo las primeras filas de cada recuadro).</figcaption></figure>
   </div>
   <ul>
@@ -299,7 +301,7 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
 
   <div class="bloque">
   <h2 id="c4-3">4.3 Tablero de órdenes</h2>
-  <p>Muestra las órdenes como tarjetas, agrupadas por etapa. Arriba, en un recuadro naranja, están las órdenes <b>Sin asignar</b>; abajo, en un recuadro azul, las <b>Asignadas</b>, en columnas de color por etapa: Asignadas y diagnóstico (violeta), Cotización (ámbar), En ejecución (azul), Control de calidad (naranja), Entrega (verde azulado) y Cerradas en los últimos 30 días (verde).</p>
+  <p>Muestra las órdenes como tarjetas, agrupadas por etapa. Arriba, en un recuadro amarillo, están las órdenes <b>Sin asignar</b>; abajo, en un recuadro azul, las <b>Asignadas</b>, en columnas de color por etapa: Asignadas y diagnóstico (violeta), Cotización (ámbar), En ejecución (azul), Control de calidad (amarillo), Entrega (verde azulado) y Cerradas en los últimos 30 días (verde).</p>
   <figure class="ancho"><img src="img/jefe-tablero.jpg" alt="Tablero"><figcaption>Tablero de órdenes con las columnas de color por etapa.</figcaption></figure>
   </div>
   <p>Cada tarjeta muestra el número, la prioridad, el equipo, el cliente, el estado, el técnico y el plazo; las órdenes en ejecución muestran una barra de avance. Haga clic en una tarjeta para abrir la orden.</p>
