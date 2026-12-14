@@ -210,6 +210,23 @@
   function facVisibles() { return ME.rol === 'jefe' ? DB.facturas : isCli() ? DB.facturas.filter(function (fa) { return fa.clienteId === ME.clienteId; }) : []; }
   function sumaSaldo(l) { return l.reduce(function (a, fa) { return a + saldo(fa); }, 0); }
 
+  // ------------------------------------------------------------ salidas no conformes
+  function ncVencida(x) { return x.estado !== 'cumplida' && !!x.fechaProgramada && isoDia(x.fechaProgramada) < hoy(); }
+  function ncAbiertas() { return (DB.nc || []).filter(function (x) { return x.estado !== 'cumplida'; }); }
+  function ncBadge(x) { return '<span class="badge nc-' + x.estado + '">' + C.NC_ESTADO[x.estado] + '</span>' + (ncVencida(x) ? ' <span class="badge nc-vencida">Vencida</span>' : ''); }
+  function ncDe(o) { return (DB.nc || []).filter(function (x) { return x.otId === o.id; }); }
+  // Crea una no conformidad (también desde «Devolver al técnico» en control de calidad)
+  function crearNC(d) {
+    var x = { id: 'NC-' + new Date().getFullYear() + '-' + String(DB.seqNC++).padStart(3, '0'), otId: d.otId || null, equipoId: d.otId ? getOT(d.otId).equipoId : null, fecha: d.fecha || nowISO(), proceso: d.proceso, origen: d.origen, tipo: d.tipo,
+      hallazgo: d.hallazgo, accionInmediata: d.accionInmediata || '', causaRaiz: d.causaRaiz || '', accion: d.accion || '', responsableId: d.responsableId || null, fechaProgramada: d.fechaProgramada || null, fechaReal: d.fechaReal || null,
+      verificacion: d.verificacion || '', eficacia: d.eficacia || '', estado: d.estado || 'abierta', user: ME.id, creada: nowISO(), historial: [] };
+    DB.nc.push(x);
+    x.historial.push({ fecha: nowISO(), user: ME.id, accion: 'No conformidad registrada', detalle: x.hallazgo });
+    if (x.otId) log(getOT(x.otId), 'No conformidad registrada', x.id + ' · ' + C.NC_ORIGEN[x.origen] + ' · ' + x.hallazgo);
+    logG('No conformidad registrada', x.id + (x.otId ? ' · ' + x.otId : '') + ' · ' + x.hallazgo);
+    return x;
+  }
+
   // ------------------------------------------------------------ paginación (ninguna tabla muestra más de 50 filas)
   var PG = 50, TBL = 0;
   function paged(list, key) {
@@ -326,6 +343,10 @@
 
   MIG[5] = function (d) { // v5 → v6: garantía enlazada y cierres sin reparación
     d.ots.forEach(function (o) { if (!o.reingresos) o.reingresos = []; if (o.garantiaDe === undefined) o.garantiaDe = null; });
+  };
+
+  MIG[6] = function (d) { // v6 → v7: salidas no conformes
+    d.nc = d.nc || []; d.seqNC = d.seqNC || 1;
   };
 
   function load() {
@@ -685,6 +706,44 @@
       mail(o, clientUsers(o.clienteId), 'Equipo listo para entrega e informe técnico disponible');
       return 'Cliente notificado para coordinar la entrega.';
     },
+    // No conformidad: alta o edición. «Cumplida» exige causa raíz, acción, responsable y verificación
+    nc: function (o, f) {
+      var x = f.id ? byId(DB.nc, f.id) : null;
+      if (f.id && !x) return 'Elija una no conformidad existente.';
+      if (!f.hallazgo) return 'Describa el hallazgo.';
+      if (C.NC_PROCESOS.indexOf(f.proceso) < 0) return 'Seleccione el proceso.';
+      if (!C.NC_ORIGEN[f.origen]) return 'Seleccione el origen.';
+      if (!C.NC_TIPO[f.tipo]) return 'Seleccione el tipo de acción.';
+      if (!C.NC_ESTADO[f.estado]) return 'Seleccione el estado.';
+      if (f.otId && !getOT(f.otId)) return 'Seleccione una orden existente.';
+      var e = fechaErr(f.fecha, 'la fecha de detección', true); if (e) return err(e);
+      if (f.fechaProgramada) { e = fechaErr(f.fechaProgramada, 'la fecha programada'); if (e) return err(e); if (f.fechaProgramada < f.fecha) return 'Indique una fecha programada igual o posterior a la detección.'; }
+      if (f.responsableId && ['jefe', 'tecnico'].indexOf(user(f.responsableId).rol) < 0) return 'Seleccione un responsable de Serteacom.';
+      if (f.estado === 'cumplida') {
+        var falta = [];
+        if (!f.causaRaiz) falta.push('causa raíz');
+        if (!f.accion) falta.push('acción correctiva');
+        if (!f.responsableId) falta.push('responsable');
+        if (!f.verificacion) falta.push('verificación de la eficacia');
+        if (falta.length) return err('Complete antes de marcar «Cumplida»: ' + falta.join(', ') + '.');
+        if (!f.fechaReal) f.fechaReal = hoy();
+      }
+      if (f.fechaReal) { e = fechaErr(f.fechaReal, 'la fecha real de cierre', true); if (e) return err(e); if (f.fechaReal < f.fecha) return 'Indique una fecha real igual o posterior a la detección.'; }
+      var d = { otId: f.otId || null, fecha: diaISO(f.fecha), proceso: f.proceso, origen: f.origen, tipo: f.tipo, hallazgo: f.hallazgo, accionInmediata: f.accionInmediata || '', causaRaiz: f.causaRaiz || '', accion: f.accion || '',
+        responsableId: f.responsableId || null, fechaProgramada: f.fechaProgramada ? diaISO(f.fechaProgramada) : null, fechaReal: f.fechaReal ? diaISO(f.fechaReal) : null, verificacion: f.verificacion || '', eficacia: f.eficacia || '', estado: f.estado };
+      if (!x) { x = crearNC(d); location.hash = '#/nc/' + x.id; return 'No conformidad ' + x.id + ' registrada.'; }
+      var vis = function (n) { return { otId: n.otId || '', fecha: isoDia(n.fecha), proceso: n.proceso, origen: C.NC_ORIGEN[n.origen], tipo: C.NC_TIPO[n.tipo], hallazgo: n.hallazgo, accionInmediata: n.accionInmediata, causaRaiz: n.causaRaiz, accion: n.accion,
+        responsableId: n.responsableId ? user(n.responsableId).nombre : '', fechaProgramada: isoDia(n.fechaProgramada), fechaReal: isoDia(n.fechaReal), verificacion: n.verificacion, eficacia: n.eficacia === 'eficaz' ? 'Eficaz' : n.eficacia === 'noeficaz' ? 'No eficaz' : '', estado: C.NC_ESTADO[n.estado] }; };
+      var ch = cambios(vis(x), vis(d), { otId: 'Orden', fecha: 'Fecha de detección', proceso: 'Proceso', origen: 'Origen', tipo: 'Tipo', hallazgo: 'Hallazgo', accionInmediata: 'Acción inmediata', causaRaiz: 'Causa raíz', accion: 'Acción', responsableId: 'Responsable', fechaProgramada: 'Fecha programada', fechaReal: 'Fecha real', verificacion: 'Verificación', eficacia: 'Eficacia', estado: 'Estado' });
+      if (!ch.length) return 'Elija algún dato para modificar: no hubo cambios.';
+      var cierra = d.estado === 'cumplida' && x.estado !== 'cumplida';
+      Object.keys(d).forEach(function (k) { x[k] = d[k]; });
+      x.equipoId = x.otId ? getOT(x.otId).equipoId : null;
+      x.historial.push({ fecha: nowISO(), user: ME.id, accion: cierra ? 'No conformidad cumplida' : 'No conformidad modificada', detalle: ch.join(' · ') });
+      if (x.otId) log(getOT(x.otId), cierra ? 'No conformidad cumplida' : 'No conformidad modificada', x.id + ' · ' + ch.join(' · '));
+      logG(cierra ? 'No conformidad cumplida' : 'No conformidad modificada', x.id + ' · ' + ch.join(' · '));
+      return 'No conformidad ' + x.id + ' actualizada.';
+    },
     devolverQA: function (o, f) {
       if (!f.obs) return 'Indique qué debe corregirse.';
       o.qa = { resultado: 'devuelto', obs: f.obs, fecha: nowISO(), user: ME.id };
@@ -692,6 +751,10 @@
       log(o, 'Devuelto al técnico desde control de calidad', f.obs);
       o.mensajes.push({ user: ME.id, texto: 'Observación de control de calidad: ' + f.obs, interno: true, fecha: nowISO() });
       notify([o.tecnicoId], o, 'Control de calidad con observaciones en ' + o.id);
+      if (f.registrarNC) {
+        var x = crearNC({ otId: o.id, proceso: 'Control de calidad', origen: 'producto', tipo: 'correctiva', hallazgo: f.obs, accionInmediata: 'Devuelto al técnico para corrección', responsableId: o.tecnicoId });
+        return 'Devuelto al técnico. No conformidad ' + x.id + ' registrada.';
+      }
       return 'Devuelto al técnico.';
     },
     // Cambio del plazo de entrega comprometido: queda en el historial con su motivo; no cambia la etapa
@@ -980,7 +1043,7 @@
 
   // Formularios que solo puede enviar el jefe de operaciones (se comprueba también al guardar, no solo al mostrar)
   var ST_PLAZO = ['ejecucion', 'revision', 'despacho', 'coordinado'];
-  var SOLO_JEFE = ['factura', 'pago', 'factoring', 'anularFactura', 'plazo', 'catalogo', 'recepcionTaller', 'asignar', 'reasignar', 'rechazar', 'cotizar', 'aprobarQA', 'devolverQA', 'reaviso', 'despachar', 'cliente', 'clienteDatos', 'planta', 'supervisor', 'emisora', 'usuario'];
+  var SOLO_JEFE = ['nc', 'factura', 'pago', 'factoring', 'anularFactura', 'plazo', 'catalogo', 'recepcionTaller', 'asignar', 'reasignar', 'rechazar', 'cotizar', 'aprobarQA', 'devolverQA', 'reaviso', 'despachar', 'cliente', 'clienteDatos', 'planta', 'supervisor', 'emisora', 'usuario'];
   function runForm(form) {
     var name = form.getAttribute('data-form'), o = getOT(form.getAttribute('data-id'));
     var f = {};
@@ -1130,7 +1193,7 @@
 
   function navItems() {
     var mine = visibleOTs(), act = mine.filter(active).length, turn = mine.filter(myTurn).length;
-    if (ME.rol === 'jefe') return [['Operación'], ['#/', 'Panel', turn], ['#/tablero', 'Tablero'], ['#/ordenes', 'Órdenes de trabajo', act], ['#/nueva', 'Nueva orden'], ['#/recepcion', 'Recepción en taller'], ['#/documentos', 'Documentos pendientes', docsPend().length],
+    if (ME.rol === 'jefe') return [['Operación'], ['#/', 'Panel', turn], ['#/tablero', 'Tablero'], ['#/ordenes', 'Órdenes de trabajo', act], ['#/nueva', 'Nueva orden'], ['#/recepcion', 'Recepción en taller'], ['#/documentos', 'Documentos pendientes', docsPend().length], ['#/nc', 'No conformidades', ncAbiertas().filter(ncVencida).length],
       ['Comercial'], ['#/facturas', 'Facturas'], ['#/cobranza', 'Cuentas por cobrar', porCobrar().filter(function (fa) { return diasVencida(fa) > 0; }).length], ['#/catalogo', 'Catálogo de trabajos'],
       ['Gestión'], ['#/equipos', 'Equipos'], ['#/clientes', 'Clientes'], ['#/emisoras', 'Empresas emisoras'], ['#/tecnicos', 'Técnicos'], ['#/usuarios', 'Usuarios y accesos'], ['#/bitacora', 'Bitácora'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
     if (ME.rol === 'tecnico') return [['Mi trabajo'], ['#/', 'Mis trabajos', turn], ['#/ordenes', 'Todas mis órdenes', act], ['#/equipos', 'Historial de equipos'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
@@ -1163,6 +1226,11 @@
   }
 
   // ---------- Panel
+  // Indicadores de no conformidades del panel del jefe
+  function panelCalidad() {
+    var ab = ncAbiertas(), ve = ab.filter(ncVencida);
+    return '<div class="grid" style="--min:180px;margin-bottom:18px"><a class="kpi or" href="#/nc" style="text-decoration:none"><b>' + ab.length + '</b><span>No conformidades abiertas</span></a><a class="kpi ' + (ve.length ? 'bad' : 'ok') + '" href="#/nc" data-ncvenc style="text-decoration:none"><b>' + ve.length + '</b><span>No conformidades vencidas</span></a></div>';
+  }
   // Indicadores de cobranza del panel del jefe
   function panelCobranza() {
     var pc = porCobrar(), venc = pc.filter(function (fa) { return diasVencida(fa) > 0; }), prox = pc.filter(function (fa) { var d = diasVencida(fa); return d <= 0 && d >= -10; }).sort(function (a, b) { return a.vence < b.vence ? -1 : 1; });
@@ -1191,7 +1259,7 @@
         '<div class="grid" style="--min:180px;margin-bottom:18px">' + kpi(act.length, 'Órdenes activas') + kpi(list.filter(function (o) { return o.estado === 'solicitada'; }).length, 'Solicitudes nuevas sin asignar', 'or') +
         kpi(risk.length, 'Órdenes en riesgo de plazo', risk.length ? 'bad' : 'ok') + kpi(cycle ? cycle.toFixed(1) + ' d' : '—', 'Tiempo promedio de ciclo (cerradas)') +
         kpi(withSla.length ? Math.round(okSla * 100 / withSla.length) + '%' : '—', 'Cumplimiento de plazo', 'ok') + '</div>' +
-        panelCobranza() +
+        panelCobranza() + panelCalidad() +
         '<section class="panel" style="margin-bottom:18px"><div class="panel-head"><h2>Requieren su acción (' + turn.length + ')</h2></div>' + otTable(turn, { empty: 'Nada pendiente. Buen trabajo.' }) + '</section>' +
         '<section class="panel" style="margin-bottom:18px"><div class="panel-head"><h2>Órdenes en riesgo de plazo</h2></div>' + otTable(risk, { empty: 'Ninguna orden en riesgo.' }) + '</section>' +
         '<div class="grid" style="--min:340px"><section class="panel"><h2 style="margin-bottom:14px">Carga por técnico</h2><div class="stack" style="gap:10px">' + tecs.map(function (t) {
@@ -1405,7 +1473,7 @@
         h = '<div class="action-panel"><h2>Control de calidad</h2><ul class="checklist small"><li>' + (o.avance === 100 ? '✓' : '✗') + ' Avance 100%</li><li>' + (o.checklist.every(function (x) { return x.ok; }) ? '✓' : '•') + ' Tareas: ' + o.checklist.filter(function (x) { return x.ok; }).length + '/' + o.checklist.length + '</li><li>' + (fin ? '✓' : '✗') + ' Mediciones finales: ' + fin + '</li><li>' + (o.fotos.length ? '✓' : '✗') + ' Fotos: ' + o.fotos.length + '</li><li>• Horas registradas: ' + hs + ' h</li></ul>' +
           '<a class="btn btn-o btn-sm" href="#/informe/' + o.id + '">Revisar informe técnico</a>' +
           fForm('aprobarQA', o, '<label class="f">Observaciones<textarea name="obs" style="min-height:60px" placeholder="Conforme."></textarea></label><button class="btn btn-p btn-block">Aprobar y avisar al cliente</button>') +
-          '<details><summary class="small" style="font-size:14px">Devolver al técnico</summary>' + fForm('devolverQA', o, '<label class="f"><span>Qué debe corregir <span class="req">*</span></span><textarea name="obs" required></textarea></label><button class="btn btn-bad btn-block">Devolver</button>') + '</details></div>';
+          '<details><summary class="small" style="font-size:14px">Devolver al técnico</summary>' + fForm('devolverQA', o, '<label class="f"><span>Qué debe corregir <span class="req">*</span></span><textarea name="obs" required></textarea></label><label class="check"><input type="checkbox" name="registrarNC" checked> Registrar como salida no conforme</label><button class="btn btn-bad btn-block">Devolver</button>') + '</details></div>';
       } else h = wait(r === 'cliente' ? 'Su equipo está en reparación. Le avisaremos cuando esté listo para coordinar la entrega.' : 'Operaciones está revisando el trabajo.');
     } else if (st === 'despacho') {
       var coord = '<div class="radio-cards"><label><input type="radio" name="tipo" value="despacho" checked><span><strong>Despacho</strong><br><span class="hint">Serteacom lo lleva.</span></span></label><label><input type="radio" name="tipo" value="retiro"><span><strong>Retiro en taller</strong><br><span class="hint">Colina.</span></span></label></div>' +
@@ -1750,6 +1818,56 @@
       (Object.keys(porCli).length ? Object.keys(porCli).sort(function (a, b) { return porCli[b].s - porCli[a].s; }).map(function (cid) { var x = porCli[cid]; return '<tr data-totcli="' + cid + '"><td>' + esc(cli(cid).nombre) + '</td><td>' + x.n + '</td><td style="text-align:right">' + money(x.v) + '</td><td style="text-align:right"><strong>' + money(x.s) + '</strong></td></tr>'; }).join('') : '<tr><td colspan="4" class="muted">Sin saldos por cobrar.</td></tr>') + '</tbody></table></div></section>';
   }
 
+  // ---------- Salidas no conformes (jefe)
+  function viewNCs() {
+    UI.fn = UI.fn || { estado: '', origen: '', tipo: '' };
+    var F = UI.fn, all = DB.nc || [];
+    var list = all.filter(function (x) { return (!F.estado || (F.estado === 'vencida' ? ncVencida(x) : F.estado === 'pendientes' ? x.estado !== 'cumplida' : x.estado === F.estado)) && (!F.origen || x.origen === F.origen) && (!F.tipo || x.tipo === F.tipo); })
+      .sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; });
+    var pg = paged(list, 'nc'), ab = ncAbiertas();
+    return head('Salidas no conformes', 'Registro de no conformidades, acciones correctivas y su verificación (ISO 9001). Una no conformidad solo se marca «Cumplida» con causa raíz, acción, responsable y verificación.', '<a class="btn btn-p" href="#/nc/nueva">Nueva no conformidad</a>') +
+      '<div class="grid" style="--min:170px;margin-bottom:18px">' + kpi(ab.filter(function (x) { return x.estado === 'abierta'; }).length, 'Abiertas', 'or') + kpi(ab.filter(function (x) { return x.estado === 'encurso'; }).length, 'En curso') + kpi(ab.filter(ncVencida).length, 'Vencidas (fecha programada pasada)', 'bad') + kpi(all.filter(function (x) { return x.estado === 'cumplida'; }).length, 'Cumplidas', 'ok') + '</div>' +
+      '<section class="panel"><div class="filters">' + filtroSel('fn', 'estado', [['', 'Todos los estados'], ['pendientes', 'Abiertas y en curso'], ['vencida', 'Vencidas']].concat(Object.keys(C.NC_ESTADO).map(function (k) { return [k, C.NC_ESTADO[k]]; })), F.estado, 'Estado') +
+      filtroSel('fn', 'origen', [['', 'Todos los orígenes']].concat(Object.keys(C.NC_ORIGEN).map(function (k) { return [k, C.NC_ORIGEN[k]]; })), F.origen, 'Origen') +
+      filtroSel('fn', 'tipo', [['', 'Todos los tipos']].concat(Object.keys(C.NC_TIPO).map(function (k) { return [k, C.NC_TIPO[k]]; })), F.tipo, 'Tipo') +
+      (F.estado || F.origen || F.tipo ? '<button class="btn btn-g btn-sm" data-act="clearfn">Limpiar filtros</button>' : '') + '</div>' +
+      '<div class="table-wrap"><table><thead><tr><th>N°</th><th>Detección</th><th>Orden</th><th>Origen y tipo</th><th>Hallazgo</th><th>Responsable</th><th>Programada</th><th>Estado</th></tr></thead><tbody>' +
+      (pg.rows.length ? pg.rows.map(function (x) {
+        return '<tr class="click" data-href="#/nc/' + x.id + '" tabindex="0"><td class="nowrap"><strong>' + x.id + '</strong></td><td class="nowrap">' + fmtD(x.fecha) + '</td><td class="nowrap">' + (x.otId || '—') + '</td><td>' + esc(C.NC_ORIGEN[x.origen]) + '<span class="sub">' + esc(C.NC_TIPO[x.tipo]) + ' · ' + esc(x.proceso) + '</span></td><td>' + esc(x.hallazgo.length > 90 ? x.hallazgo.slice(0, 88) + '…' : x.hallazgo) + '</td><td>' + (x.responsableId ? esc(user(x.responsableId).nombre) : '<span class="muted">Sin asignar</span>') + '</td><td class="nowrap">' + fmtD(x.fechaProgramada) + '</td><td class="nowrap">' + ncBadge(x) + '</td></tr>';
+      }).join('') : '<tr><td colspan="8" class="muted">No hay no conformidades con estos filtros.</td></tr>') + '</tbody></table></div>' + pg.nav + '</section>';
+  }
+  function viewNC(id, otId) {
+    var nueva = id === 'nueva', x = nueva ? null : byId(DB.nc || [], id);
+    if (!nueva && !x) return '<div class="empty">No se encontró la no conformidad. <a href="#/nc">Volver</a></div>';
+    var v = x || { otId: otId && getOT(otId) ? otId : '', fecha: nowISO(), proceso: '', origen: '', tipo: 'correctiva', hallazgo: '', accionInmediata: '', causaRaiz: '', accion: '', responsableId: otId && getOT(otId) ? getOT(otId).tecnicoId : '', fechaProgramada: null, fechaReal: null, verificacion: '', eficacia: '', estado: 'abierta' };
+    var sel = function (name, opts, val, req) { return '<select name="' + name + '"' + (req ? ' required' : '') + '>' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (String(o[0]) === String(val || '') ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; };
+    var lbl = function (t, req) { return '<span>' + t + (req ? ' <span class="req">*</span>' : '') + '</span>'; };
+    var ots = DB.ots.slice().sort(function (a, b) { return a.id < b.id ? 1 : -1; });
+    var internos = DB.users.filter(function (u) { return u.rol === 'jefe' || u.rol === 'tecnico'; });
+    return '<div class="row" style="margin-bottom:10px"><a href="#/nc" class="small">← Volver a no conformidades</a></div>' +
+      head(nueva ? 'Nueva no conformidad' : x.id, nueva ? 'Registre el hallazgo; la causa raíz, la acción y la verificación pueden completarse después.' : esc(C.NC_ORIGEN[x.origen]) + ' · ' + esc(C.NC_TIPO[x.tipo]) + ' · ' + ncBadge(x)) +
+      '<div class="cols"><form class="form panel" data-form="nc" novalidate><input type="hidden" name="id" value="' + (x ? x.id : '') + '">' +
+      '<fieldset><legend>Identificación</legend><div class="fgrid">' +
+      '<label class="f">' + lbl('Fecha de detección', true) + fDate('fecha', isoDia(v.fecha), { req: true, noFutura: true }) + '</label>' +
+      '<label class="f">Orden de trabajo' + sel('otId', [['', 'Sin orden asociada']].concat(ots.map(function (o) { return [o.id, o.id + ' · ' + cli(o.clienteId).nombre]; })), v.otId) + '</label>' +
+      '<label class="f">' + lbl('Proceso', true) + sel('proceso', [['', 'Seleccione…']].concat(C.NC_PROCESOS.map(function (p) { return [p, p]; })), v.proceso, true) + '</label>' +
+      '<label class="f">' + lbl('Origen', true) + sel('origen', [['', 'Seleccione…']].concat(Object.keys(C.NC_ORIGEN).map(function (k) { return [k, C.NC_ORIGEN[k]]; })), v.origen, true) + '</label>' +
+      '<label class="f">' + lbl('Tipo de acción', true) + sel('tipo', Object.keys(C.NC_TIPO).map(function (k) { return [k, C.NC_TIPO[k]]; }), v.tipo, true) + '</label></div></fieldset>' +
+      '<fieldset><legend>Hallazgo</legend><div class="fgrid"><label class="f full">' + lbl('Descripción del hallazgo', true) + '<textarea name="hallazgo" required>' + esc(v.hallazgo) + '</textarea></label>' +
+      '<label class="f full">Acción inmediata (corrección)<textarea name="accionInmediata" style="min-height:60px">' + esc(v.accionInmediata) + '</textarea></label></div></fieldset>' +
+      '<fieldset><legend>Análisis y acción</legend><div class="fgrid"><label class="f full">Causa raíz<textarea name="causaRaiz" style="min-height:60px" placeholder="Por qué ocurrió (5 porqués, Ishikawa…)">' + esc(v.causaRaiz) + '</textarea></label>' +
+      '<label class="f full">Acción (correctiva, preventiva o de mejora)<textarea name="accion" style="min-height:60px">' + esc(v.accion) + '</textarea></label>' +
+      '<label class="f">Responsable' + sel('responsableId', [['', 'Sin asignar']].concat(internos.map(function (u) { return [u.id, u.nombre + ' · ' + rolName(u.rol)]; })), v.responsableId) + '</label>' +
+      '<label class="f">Fecha programada' + fDate('fechaProgramada', isoDia(v.fechaProgramada), {}) + '</label></div></fieldset>' +
+      '<fieldset><legend>Verificación</legend><div class="fgrid"><label class="f full">Verificación de la eficacia<textarea name="verificacion" style="min-height:60px" placeholder="Cómo se comprobó que la acción funcionó">' + esc(v.verificacion) + '</textarea></label>' +
+      '<label class="f">Fecha real de cierre' + fDate('fechaReal', isoDia(v.fechaReal), { noFutura: true }) + '</label>' +
+      '<label class="f">Eficacia' + sel('eficacia', [['', 'Sin evaluar'], ['eficaz', 'Eficaz'], ['noeficaz', 'No eficaz']], v.eficacia) + '</label>' +
+      '<label class="f">' + lbl('Estado', true) + sel('estado', Object.keys(C.NC_ESTADO).map(function (k) { return [k, C.NC_ESTADO[k]]; }), v.estado, true) + '<span class="hint">«Cumplida» exige causa raíz, acción, responsable y verificación.</span></label></div></fieldset>' +
+      '<div class="row"><button class="btn btn-p">' + (nueva ? 'Registrar no conformidad' : 'Guardar cambios') + '</button><a class="btn btn-g" href="#/nc">Cancelar</a></div></form>' +
+      '<aside class="stack">' + (v.otId && getOT(v.otId) ? '<section class="panel"><h2 style="font-size:16px;margin-bottom:8px">Orden asociada</h2><p><a href="#/ot/' + v.otId + '">' + v.otId + '</a> · ' + esc(cli(getOT(v.otId).clienteId).nombre) + '<br><span class="small muted">' + eqName(eq(getOT(v.otId).equipoId)) + '</span></p></section>' : '') +
+      (x ? '<section class="panel"><h2 style="font-size:16px;margin-bottom:10px">Historial</h2><ul class="timeline">' + x.historial.slice().reverse().map(function (h) { return '<li><span class="d or"></span><div><strong>' + esc(h.accion) + '</strong><br><span class="small">' + esc(h.detalle) + '</span><div class="when">' + esc(user(h.user).nombre) + ' · ' + fmtDT(h.fecha) + '</div></div></li>'; }).join('') + '</ul></section>' : '') + '</aside></div>';
+  }
+
   function viewCatalogo() {
     var ed = UI.editCat ? byId(DB.catalogo, UI.editCat) : null, v = ed || { moneda: 'CLP' };
     var q = normTxt(UI.catq || ''), list = DB.catalogo.filter(function (k) { return !q || normTxt(k.codigo + ' ' + k.desc + ' ' + k.tipoEquipo).indexOf(q) >= 0; })
@@ -1793,6 +1911,7 @@
   function tabEntrega(o) {
     var h = '<div class="stack">' + (isCli() ? '' : '<section><h3 style="margin-bottom:8px">Control de calidad</h3>') + (isCli() ? '' : o.qa ? '<dl class="kv"><dt>Resultado</dt><dd>' + (o.qa.resultado === 'aprobado' ? 'Aprobado' : 'Devuelto al técnico') + '</dd><dt>Observaciones</dt><dd>' + esc(o.qa.obs) + '</dd><dt>Revisó</dt><dd>' + esc(user(o.qa.user).nombre) + ' · ' + fmtDT(o.qa.fecha) + '</dd></dl>' : '<p class="muted small">Pendiente.</p>') + (isCli() ? '' : '</section>');
     h += '<section><h3 style="margin-bottom:8px">Entrega</h3>' + (o.despacho ? '<dl class="kv"><dt>Modalidad</dt><dd>' + (o.despacho.tipo === 'retiro' ? 'Retiro en taller' : 'Despacho') + '</dd><dt>Dirección</dt><dd>' + esc(o.despacho.direccion) + '</dd><dt>Fecha acordada</dt><dd>' + fmtD(o.despacho.fechaPropuesta) + '</dd><dt>Contacto</dt><dd>' + esc(o.despacho.contacto || '—') + '</dd><dt>Guía de despacho</dt><dd>' + esc(o.despacho.guia || '—') + '</dd><dt>Transportista</dt><dd>' + esc(o.despacho.transportista || '—') + '</dd><dt>Entregado</dt><dd>' + fmtD(o.despacho.fechaEntrega) + '</dd></dl>' : '<p class="muted small">Aún no coordinada.</p>') + '</section>';
+    if (!isCli()) { var ncs = ncDe(o); h += '<section><div class="panel-head" style="margin-bottom:8px"><h3>No conformidades</h3>' + (ME.rol === 'jefe' ? '<a class="btn btn-o btn-sm" href="#/nc/nueva/' + o.id + '">Registrar no conformidad</a>' : '') + '</div>' + (ncs.length ? '<ul class="stack" style="gap:6px;list-style:none;padding:0">' + ncs.map(function (x) { return '<li>' + (ME.rol === 'jefe' ? '<a href="#/nc/' + x.id + '"><strong>' + x.id + '</strong></a>' : '<strong>' + x.id + '</strong>') + ' · ' + ncBadge(x) + ' · ' + esc(x.hallazgo) + '</li>'; }).join('') + '</ul>' : '<p class="muted small">Sin no conformidades registradas.</p>') + '</section>'; }
     h += '<section><h3 style="margin-bottom:8px">Cierre y garantía</h3>' + (o.estado === 'cerrada' ? '<dl class="kv"><dt>Cerrada</dt><dd>' + fmtD(o.fechas.cerrada) + '</dd><dt>Garantía hasta</dt><dd>' + fmtD(o.garantiaHasta) + '</dd><dt>Evaluación</dt><dd>' + (o.evaluacion && o.evaluacion.nota ? o.evaluacion.nota + '/5' + (o.evaluacion.comentario ? ' · «' + esc(o.evaluacion.comentario) + '»' : '') : '—') + '</dd></dl>' : '<p class="muted small">Pendiente.</p>') + '</section></div>';
     return h;
   }
@@ -2076,6 +2195,7 @@
       case 'ot': v = viewOT(p[1]); t = p[1]; break;
       case 'informe': v = viewReport(p[1]); t = 'Informe ' + p[1]; break;
       case 'salida': v = viewSalida(p[1]); t = 'Informe de salida ' + (p[1] || ''); break;
+      case 'nc': v = ME.rol === 'jefe' ? (p[1] ? viewNC(p[1], p[2]) : viewNCs()) : viewHome(); t = p[1] && p[1] !== 'nueva' ? p[1] : 'No conformidades'; break;
       case 'tablero': v = ME.rol === 'jefe' ? viewBoard() : viewHome(); t = 'Tablero'; break;
       case 'equipos': v = viewEquipos(); t = 'Equipos'; break;
       case 'equipo': v = viewEquipo(p[1]); t = 'Equipo'; break;
@@ -2150,6 +2270,7 @@
       if (a === 'copytemp') { var tp = UI.temp && UI.temp.pass; if (tp && navigator.clipboard) navigator.clipboard.writeText(tp).then(function () { toast('Contraseña copiada.'); }, function () { toast('No se pudo copiar; selecciónela manualmente.'); }); return; }
       if (a === 'closetemp') { UI.temp = null; render(); return; }
       if (a === 'editcat') { UI.editCat = act.getAttribute('data-kid') || null; render(); window.scrollTo(0, 0); return; }
+      if (a === 'clearfn') { UI.fn = null; UI.pg = {}; render(); return; }
       if (a === 'clearff') { UI.ff = null; UI.pg = {}; render(); return; }
       if (a === 'clearfc') { UI.fc = null; UI.pg = {}; render(); return; }
       if (a === 'csvcob') { download('cuentas-por-cobrar.csv', [['Factura', 'Empresa emisora', 'Cliente', 'RUT cliente', 'Órdenes', 'Emisión', 'Vencimiento', 'Días vencida', 'Tramo', 'Total', 'Pagado', 'Saldo']].concat(cobranzaListas().list.map(function (fa) { return [fa.numero, emisora(fa.emisoraId).razon, cli(fa.clienteId).nombre, cli(fa.clienteId).rut, fa.otIds.join(' '), isoDia(fa.fecha), isoDia(fa.vence), Math.max(0, diasVencida(fa)), tramoTxt(tramo(fa)), fa.total, pagado(fa), saldo(fa)]; }))); return; }

@@ -326,3 +326,10 @@ legend{font-family:var(--f-tit);font-weight:700;color:var(--navy);padding:0 6px}
 .step.skip .c{background:var(--ground2);border-color:var(--ground2);color:var(--muted)}
 .step.skip::before{background:var(--ground2)}
 .step.skip small{font-style:italic}
+/* Salidas no conformes */
+.nc-abierta{background:var(--warn-bg);color:var(--warn)}
+.nc-encurso{background:var(--info-bg);color:var(--info)}
+.nc-cumplida{background:var(--ok-bg);color:var(--ok)}
+.nc-vencida{background:var(--bad-bg);color:var(--bad)}
+a.kpi{color:inherit}
+a.kpi:hover{background:var(--ground)}

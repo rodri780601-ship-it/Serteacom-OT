@@ -60,6 +60,11 @@ window.OT_CONF = (function () {
   // Criticidad de la OT (los niveles que usa hoy Serteacom). Reemplaza la antigua «prioridad» (crítica → urgente)
   var CRIT = [{ k: 'normal', t: 'Normal' }, { k: 'alta', t: 'Alta importancia' }, { k: 'urgente', t: 'Urgente' }, { k: 'emergencia', t: 'Emergencia' }];
   // Formas de pago del presupuesto y la factura (días para calcular el vencimiento)
+  // Salidas no conformes (ISO 9001, cláusula 8.7 y 10.2)
+  var NC_ORIGEN = { producto: 'Producto no conforme', proceso: 'Proceso', reclamo: 'Reclamo de cliente', auditoria: 'Auditoría' };
+  var NC_TIPO = { correctiva: 'Correctiva', preventiva: 'Preventiva', mejora: 'Mejora' };
+  var NC_ESTADO = { abierta: 'Abierta', encurso: 'En curso', cumplida: 'Cumplida' };
+  var NC_PROCESOS = ['Recepción', 'Diagnóstico', 'Reparación', 'Control de calidad', 'Despacho', 'Compras', 'Administración'];
   // Facturación: estados y medios de pago
   var FAC_EST = { emitida: 'Emitida', factoring: 'Cedida a factoring', parcial: 'Pagada parcial', pagada: 'Pagada', anulada: 'Anulada' };
   var MEDIOS_PAGO = ['Transferencia', 'Cheque', 'Depósito', 'Vale vista', 'Compensación'];
@@ -83,7 +88,7 @@ window.OT_CONF = (function () {
     cat('k14', 'ENS-01', 'Ensayos eléctricos (aislación, índice de polarización, surge)', '', null, null, 'CLP', 120000),
     cat('k15', 'TRA-RM-01', 'Traslado de equipo ida y vuelta (Región Metropolitana)', '', null, null, 'CLP', 95000)
   ];
-  var VERSION = 6;
+  var VERSION = 7;
 
   var DAY = 864e5;
   function ago(d, h) { return new Date(Date.now() - d * DAY + (h || 0) * 36e5).toISOString(); }
@@ -313,6 +318,23 @@ window.OT_CONF = (function () {
     fac('fa5', 2004, 'em1', 'c3', [hist[7]], 80, '30', [[48, 1, 'Transferencia', 'TRF-90412']]);
     fac('fa6', 1002, 'em2', 'c2', [hist[8]], 50, '90');
 
+    // Salidas no conformes ficticias
+    function nc(num, otId, dias, proceso, origen, tipo, hallazgo, inm, causa, accion, resp, prog, real, verif, eficacia, estado) {
+      var o = otId ? ots.filter(function (x) { return x.id === otId; })[0] : null;
+      var x = { id: 'NC-2026-' + String(num).padStart(3, '0'), otId: otId, equipoId: o ? o.equipoId : null, fecha: ago(dias), proceso: proceso, origen: origen, tipo: tipo, hallazgo: hallazgo, accionInmediata: inm, causaRaiz: causa, accion: accion,
+        responsableId: resp, fechaProgramada: prog == null ? null : ago(prog), fechaReal: real == null ? null : ago(real), verificacion: verif, eficacia: eficacia, estado: estado, user: 'u1', creada: ago(dias),
+        historial: [{ fecha: ago(dias), user: 'u1', accion: 'No conformidad registrada', detalle: hallazgo }] };
+      if (estado === 'cumplida') x.historial.push({ fecha: ago(real), user: 'u1', accion: 'No conformidad cumplida', detalle: 'Verificación: ' + verif });
+      if (o) H(o, dias, 'u1', 'No conformidad registrada', x.id + ' · ' + hallazgo);
+      return x;
+    }
+    var ncs = [
+      nc(1, 'OT-2026-0132', 40, 'Despacho', 'reclamo', 'correctiva', 'Cliente reclama entrega un día después del plazo comprometido.', 'Se informó al cliente y se priorizó el despacho.', 'Transporte propio sin reserva previa para la fecha comprometida.', 'Reservar transporte al aprobar el control de calidad.', 'u1', 30, 32, 'Últimas 10 entregas dentro de plazo.', 'eficaz', 'cumplida'),
+      nc(2, 'OT-2026-0136', 2, 'Reparación', 'proceso', 'correctiva', 'Surge test con leve asimetría en fase W antes de la entrega.', 'Se detuvo la entrega y se repitió el ensayo.', 'Conexión de cabezales sin torque verificado.', 'Incluir verificación de torque de cabezales en la pauta de bobinado.', 't1', -5, null, '', '', 'encurso'),
+      nc(3, null, 25, 'Compras', 'auditoria', 'preventiva', 'Auditoría interna: certificados de calibración del megóhmetro vencidos.', 'Se retiró el instrumento de uso.', '', '', 'u1', 10, null, '', '', 'abierta'),
+      nc(4, 'OT-2026-0103', 120, 'Diagnóstico', 'producto', 'mejora', 'Informe técnico sin fotos del desarme.', '', '', '', null, -20, null, '', '', 'abierta')
+    ];
+
     var notifs = [
       { id: 'n1', to: 'u1', otId: ots[11].id, texto: 'Nueva solicitud de Alimentos Lircay S.A.', fecha: ago(0.6), leida: false },
       { id: 'n2', to: 'u1', otId: ots[12].id, texto: 'Nueva solicitud de Sanitaria Pehuén S.A.', fecha: ago(0.2), leida: false },
@@ -322,8 +344,8 @@ window.OT_CONF = (function () {
       { id: 'n6', to: 'k3', otId: ots[4].id, texto: 'Su equipo está listo para entrega. Coordine el despacho.', fecha: ago(1.5), leida: false },
       { id: 'n7', to: 'k2', otId: ots[2].id, texto: 'Su equipo fue despachado', fecha: ago(1), leida: false }
     ];
-    return { v: VERSION, emisoras: EMISORAS.map(function (x) { return JSON.parse(JSON.stringify(x)); }), clientes: clientes, users: users, equipos: equipos, ots: ots, facturas: facturas, notifs: notifs, bitacora: [], seq: n, seqTag: 2, catalogo: CATALOGO.map(function (x) { return JSON.parse(JSON.stringify(x)); }), valorUF: { valor: UF_DEMO, fecha: ago(1), user: 'u1' }, creado: new Date().toISOString() };
+    return { v: VERSION, emisoras: EMISORAS.map(function (x) { return JSON.parse(JSON.stringify(x)); }), clientes: clientes, users: users, equipos: equipos, ots: ots, facturas: facturas, nc: ncs, seqNC: 5, notifs: notifs, bitacora: [], seq: n, seqTag: 2, catalogo: CATALOGO.map(function (x) { return JSON.parse(JSON.stringify(x)); }), valorUF: { valor: UF_DEMO, fecha: ago(1), user: 'u1' }, creado: new Date().toISOString() };
   }
 
-  return { SERVICIOS: SERVICIOS, CHECK: CHECK, PARAMS: PARAMS, UNITS: UNITS, FLOW: FLOW, ST: ST, DOCS: DOCS, DOC_EST: DOC_EST, CRIT: CRIT, FORMAS_PAGO: FORMAS_PAGO, FAC_EST: FAC_EST, MEDIOS_PAGO: MEDIOS_PAGO, CATALOGO: CATALOGO, EMISORAS: EMISORAS, VERSION: VERSION, seed: seed };
+  return { SERVICIOS: SERVICIOS, CHECK: CHECK, PARAMS: PARAMS, UNITS: UNITS, FLOW: FLOW, ST: ST, DOCS: DOCS, DOC_EST: DOC_EST, CRIT: CRIT, FORMAS_PAGO: FORMAS_PAGO, FAC_EST: FAC_EST, MEDIOS_PAGO: MEDIOS_PAGO, NC_ORIGEN: NC_ORIGEN, NC_TIPO: NC_TIPO, NC_ESTADO: NC_ESTADO, NC_PROCESOS: NC_PROCESOS, CATALOGO: CATALOGO, EMISORAS: EMISORAS, VERSION: VERSION, seed: seed };
 })();
