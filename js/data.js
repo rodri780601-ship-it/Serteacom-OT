@@ -38,7 +38,7 @@ window.OT_CONF = (function () {
     solicitada: { l: 'Nueva solicitud', who: 'jefe', short: 'Solicitud' },
     asignada: { l: 'Asignada', who: 'tecnico', short: 'Asignación' },
     diagnostico: { l: 'En diagnóstico', who: 'tecnico', short: 'Diagnóstico' },
-    cotizacion: { l: 'Cotización en preparación', who: 'jefe', short: 'Cotización' },
+    cotizacion: { l: 'Presupuesto en preparación', who: 'jefe', short: 'Presupuesto' },
     aprobacion: { l: 'Esperando aprobación', who: 'cliente', short: 'Aprobación' },
     ejecucion: { l: 'En ejecución', who: 'tecnico', short: 'Ejecución' },
     revision: { l: 'Control de calidad', who: 'jefe', short: 'Control de calidad' },
@@ -59,11 +59,33 @@ window.OT_CONF = (function () {
   ];
   // Criticidad de la OT (los niveles que usa hoy Serteacom). Reemplaza la antigua «prioridad» (crítica → urgente)
   var CRIT = [{ k: 'normal', t: 'Normal' }, { k: 'alta', t: 'Alta importancia' }, { k: 'urgente', t: 'Urgente' }, { k: 'emergencia', t: 'Emergencia' }];
-  var VERSION = 3;
+  // Formas de pago del presupuesto y la factura (días para calcular el vencimiento)
+  var FORMAS_PAGO = [{ k: 'contado', t: 'Al día (contado)', dias: 0 }, { k: '30', t: '30 días', dias: 30 }, { k: '60', t: '60 días', dias: 60 }, { k: '90', t: '90 días', dias: 90 }, { k: 'factoring', t: 'Factoring (30 días)', dias: 30 }];
+  // Catálogo de trabajos: rango de potencia en kW (se puede ingresar en HP), precio en UF o en pesos (valores ficticios)
+  function cat(id, codigo, desc, tipo, min, max, moneda, precio) { return { id: id, codigo: codigo, desc: desc, tipoEquipo: tipo, potMin: min, potMax: max, moneda: moneda, precio: precio }; }
+  var CATALOGO = [
+    cat('k1', 'MOT-RB-01', 'Rebobinado motor de baja tensión hasta 15 kW', 'Motor eléctrico', 0, 15, 'UF', 18),
+    cat('k2', 'MOT-RB-02', 'Rebobinado motor de baja tensión de 15 a 75 kW', 'Motor eléctrico', 15, 75, 'UF', 42),
+    cat('k3', 'MOT-RB-03', 'Rebobinado motor de baja tensión de 75 a 250 kW', 'Motor eléctrico', 75, 250, 'UF', 95),
+    cat('k4', 'MOT-MT-01', 'Rebobinado motor de media tensión de 250 a 1.000 kW', 'Motor eléctrico', 250, 1000, 'UF', 310),
+    cat('k5', 'MOT-MG-01', 'Mantención general de motor (rodamientos, limpieza, barniz) hasta 37 kW', 'Motor eléctrico', 0, 37, 'CLP', 380000),
+    cat('k6', 'MOT-MG-02', 'Mantención general de motor de 37 a 150 kW', 'Motor eléctrico', 37, 150, 'CLP', 690000),
+    cat('k7', 'BOM-SU-01', 'Reparación de bomba sumergible hasta 30 kW', 'Bomba sumergible', 0, 30, 'UF', 22),
+    cat('k8', 'BOM-SU-02', 'Reparación de bomba sumergible de 30 a 75 kW', 'Bomba sumergible', 30, 75, 'UF', 38),
+    cat('k9', 'BOM-DR-01', 'Reparación de bomba de drenaje de 50 a 110 kW', 'Bomba de drenaje', 50, 110, 'UF', 48),
+    cat('k10', 'RED-PL-01', 'Mantención de reductor planetario', 'Reductor', null, null, 'CLP', 950000),
+    cat('k11', 'VEN-CE-01', 'Mantención de ventilador centrífugo hasta 75 kW', 'Ventilador centrífugo', 0, 75, 'UF', 26),
+    cat('k12', 'MRD-01', 'Mantención de motorreductor hasta 11 kW', 'Motorreductor', 0, 11, 'CLP', 290000),
+    cat('k13', 'BAL-01', 'Balanceo dinámico de rotor en banco', '', null, null, 'CLP', 185000),
+    cat('k14', 'ENS-01', 'Ensayos eléctricos (aislación, índice de polarización, surge)', '', null, null, 'CLP', 120000),
+    cat('k15', 'TRA-RM-01', 'Traslado de equipo ida y vuelta (Región Metropolitana)', '', null, null, 'CLP', 95000)
+  ];
+  var VERSION = 4;
 
   var DAY = 864e5;
   function ago(d, h) { return new Date(Date.now() - d * DAY + (h || 0) * 36e5).toISOString(); }
 
+  var UF_DEMO = 39250.5; // valor de la UF ficticio para los datos de demostración
   function seed() {
     function sup(id, nombre, cargo, email, tel) { return { id: id, nombre: nombre, cargo: cargo, email: email, telefono: tel }; }
     var clientes = [
@@ -139,9 +161,15 @@ window.OT_CONF = (function () {
       }
       if (idx >= 4) {
         next(); ot.fechas.aprobacion = ago(d);
-        ot.cotizacion = { items: [{ desc: 'Mano de obra de reparación', cant: 1, precio: o.mo || 680000 }, { desc: 'Sello mecánico', cant: 1, precio: 185000 }, { desc: 'Rodamiento 6312', cant: 2, precio: 42000 }], plazoDias: o.plazo || 7, garantiaMeses: 6, validez: 15, nota: '', fecha: ago(d), numero: 'COT-' + ot.id.slice(-4) };
-        H(ot, d, 'u1', 'Cotización enviada al cliente', ot.cotizacion.numero + ' · ' + money(total(ot.cotizacion)));
-        H(ot, d, 'u1', 'Correo enviado', 'Aviso de cotización a ' + uemail(o.k));
+        var it = function (codigo, desc, cant, unit, pct) { return { codigo: codigo, desc: desc, cant: cant, unit: unit, recargo: !!pct, recargoPct: pct || 0 }; };
+        var pl = planta(o.c, ot.plantaId);
+        ot.cotizacion = { numero: 'PRE-' + ot.id.slice(-4), fecha: ago(d), moneda: o.uf ? 'UF' : 'CLP', valorUF: o.uf ? UF_DEMO : null, fechaUF: o.uf ? ago(d) : null,
+          items: o.uf ? [it('MOT-MT-01', 'Rebobinado motor de media tensión de 250 a 1.000 kW', 1, 310), it('ENS-01', 'Ensayos eléctricos (aislación, índice de polarización, surge)', 1, 3.06), it('', 'Rodamiento 6324 C3', 2, 4.5, 10)]
+            : [it('', 'Mano de obra de reparación', 1, o.mo || 680000), it('', 'Sello mecánico', 1, 185000, 10), it('', 'Rodamiento 6312', 2, 42000)],
+          plazoDias: o.plazo || 7, garantiaMeses: 6, validez: 15, nota: '', formaPago: o.fp || '30', lugarEntrega: pl.direccion + ', ' + pl.comuna, atencionA: pl.supervisores[0].nombre,
+          vendedorId: 'u1', emisoraId: ot.emisoraId, cambiosPlazo: [], ultimaReparacion: null };
+        H(ot, d, 'u1', 'Presupuesto enviado al cliente', ot.cotizacion.numero + ' · ' + money(total(ot.cotizacion)));
+        H(ot, d, 'u1', 'Correo enviado', 'Aviso de presupuesto a ' + uemail(o.k));
       }
       if (idx >= 5) {
         next(); ot.fechas.ejecucion = ago(d); if (!o.sinOC) setDoc(ot, 'OC', 'OC-' + (4500 + n), ago(d));
@@ -200,7 +228,7 @@ window.OT_CONF = (function () {
     function uname(id) { return users.filter(function (u) { return u.id === id; })[0].nombre; }
     function uemail(id) { return users.filter(function (u) { return u.id === id; })[0].email; }
     function client(id) { return clientes.filter(function (c) { return c.id === id; })[0]; }
-    function total(c) { return c.items.reduce(function (a, i) { return a + i.cant * i.precio; }, 0) * 1.19; }
+    function total(c) { var s = c.items.reduce(function (a, i) { return a + i.cant * i.unit * (1 + (i.recargo ? i.recargoPct / 100 : 0)); }, 0); return Math.round(c.moneda === 'UF' ? s * c.valorUF : s) * 1.19; }
     function money(v) { return '$' + Math.round(v).toLocaleString('es-CL'); }
 
     mk({ c: 'c3', k: 'k3', e: 'e8', s: 'reductores', estado: 'cerrada', t: 't3', dias: 58, falla: 'Ruido y temperatura alta en el reductor.', nota: 5 });
@@ -208,7 +236,7 @@ window.OT_CONF = (function () {
     mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e5', s: 'bombas', estado: 'entregada', t: 't3', dias: 20, p: 'alta', falla: 'Baja de caudal y vibración en bomba de drenaje.' });
     mk({ c: 'c1', k: 'k1', e: 'e3', s: 'motores', estado: 'coordinado', sinOC: true, t: 't1', dias: 16, falla: 'Motor con aislación baja tras inundación de sala.' });
     mk({ c: 'c3', k: 'k3', e: 'e7', s: 'ventiladores', estado: 'despacho', t: 't2', dias: 12, falla: 'Vibración excesiva en ventilador de secado.' });
-    mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e4', s: 'bobinado', estado: 'revision', t: 't1', dias: 14, p: 'urgente', mo: 4200000, plazo: 12, falla: 'Falla a tierra en motor de media tensión de chancado.', msgs: [['k2', '¿Podemos tener el motor antes del 20? Tenemos detención programada.', false, 9], ['u1', 'Estamos priorizando su motor; le confirmamos fecha tras las pruebas finales.', false, 8.5], ['t1', 'Ojo: surge test con leve asimetría en fase W, revisar antes de entregar.', true, 2]] });
+    mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e4', s: 'bobinado', estado: 'revision', t: 't1', dias: 14, p: 'urgente', uf: true, plazo: 12, falla: 'Falla a tierra en motor de media tensión de chancado.', msgs: [['k2', '¿Podemos tener el motor antes del 20? Tenemos detención programada.', false, 9], ['u1', 'Estamos priorizando su motor; le confirmamos fecha tras las pruebas finales.', false, 8.5], ['t1', 'Ojo: surge test con leve asimetría en fase W, revisar antes de entregar.', true, 2]] });
     mk({ c: 'c1', k: 'k1', e: 'e1', s: 'bombas', estado: 'ejecucion', t: 't3', dias: 9, avance: 55, falla: 'Ingreso de agua al motor de la bomba; protección de humedad activa.' });
     mk({ c: 'c3', k: 'k3', e: 'e8', s: 'motores', estado: 'aprobacion', t: 't1', dias: 6, falla: 'Motor del motorreductor se calienta.', mo: 320000 });
     mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e6', s: 'reductores', estado: 'cotizacion', t: 't3', dias: 5, falla: 'Fuga de aceite y ruido en reductor de correa 11.' });
@@ -223,12 +251,12 @@ window.OT_CONF = (function () {
       { id: 'n2', to: 'u1', otId: ots[12].id, texto: 'Nueva solicitud de Sanitaria Pehuén S.A.', fecha: ago(0.2), leida: false },
       { id: 'n3', to: 'u1', otId: ots[5].id, texto: 'Trabajo enviado a control de calidad', fecha: ago(1), leida: false },
       { id: 'n4', to: 't1', otId: ots[10].id, texto: 'Se le asignó una nueva orden de trabajo', fecha: ago(1.2), leida: false },
-      { id: 'n5', to: 'k3', otId: ots[7].id, texto: 'Tiene una cotización por aprobar', fecha: ago(2), leida: false },
+      { id: 'n5', to: 'k3', otId: ots[7].id, texto: 'Tiene un presupuesto por aprobar', fecha: ago(2), leida: false },
       { id: 'n6', to: 'k3', otId: ots[4].id, texto: 'Su equipo está listo para entrega. Coordine el despacho.', fecha: ago(1.5), leida: false },
       { id: 'n7', to: 'k2', otId: ots[2].id, texto: 'Su equipo fue despachado', fecha: ago(1), leida: false }
     ];
-    return { v: VERSION, emisoras: EMISORAS.map(function (x) { return JSON.parse(JSON.stringify(x)); }), clientes: clientes, users: users, equipos: equipos, ots: ots, notifs: notifs, bitacora: [], seq: n, seqTag: 2, creado: new Date().toISOString() };
+    return { v: VERSION, emisoras: EMISORAS.map(function (x) { return JSON.parse(JSON.stringify(x)); }), clientes: clientes, users: users, equipos: equipos, ots: ots, notifs: notifs, bitacora: [], seq: n, seqTag: 2, catalogo: CATALOGO.map(function (x) { return JSON.parse(JSON.stringify(x)); }), valorUF: { valor: UF_DEMO, fecha: ago(1), user: 'u1' }, creado: new Date().toISOString() };
   }
 
-  return { SERVICIOS: SERVICIOS, CHECK: CHECK, PARAMS: PARAMS, UNITS: UNITS, FLOW: FLOW, ST: ST, DOCS: DOCS, DOC_EST: DOC_EST, CRIT: CRIT, EMISORAS: EMISORAS, VERSION: VERSION, seed: seed };
+  return { SERVICIOS: SERVICIOS, CHECK: CHECK, PARAMS: PARAMS, UNITS: UNITS, FLOW: FLOW, ST: ST, DOCS: DOCS, DOC_EST: DOC_EST, CRIT: CRIT, FORMAS_PAGO: FORMAS_PAGO, CATALOGO: CATALOGO, EMISORAS: EMISORAS, VERSION: VERSION, seed: seed };
 })();

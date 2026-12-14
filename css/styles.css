@@ -305,3 +305,9 @@ legend{font-family:var(--f-tit);font-weight:700;color:var(--navy);padding:0 6px}
   .report{border:0;padding:0}
   .etiqueta{border:1px solid #000}
 }
+/* Presupuesto: ítems editables y totales en vivo */
+.qtable td{vertical-align:middle}
+.qtable input{padding:6px 8px}
+.qtot{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px 22px;margin-top:12px;font-size:15px}
+.qtot strong{font-size:17px}
+.bad-txt{color:var(--bad)}
