@@ -427,7 +427,7 @@
   }
 
   // ------------------------------------------------------------ componentes
-  var GEAR = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#0E1B2A" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3.5"></circle><path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"></path></svg>';
+  var GEAR = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3.5"></circle><path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"></path></svg>';
   function avatar(u) { return '<span class="avatar ' + (u.rol === 'tecnico' ? 'tec' : u.rol === 'cliente' ? 'cli' : '') + '" aria-hidden="true">' + esc(initials(u.nombre)) + '</span>'; }
 
   function otTable(list, opt) {
@@ -543,8 +543,8 @@
     return '<div class="layout"><aside class="sidebar"><a href="#/" class="brand"><span class="brand-mark">' + GEAR + '</span><span><b>SERTEACOM</b><small>Trazabilidad OT</small></span></a>' +
       '<nav class="nav" aria-label="Principal">' + nav + '</nav><div class="side-foot">Maqueta funcional · datos ficticios<br><a href="#" data-act="reset" style="color:var(--on-dark)">Restablecer datos</a></div></aside>' +
       '<div class="main"><div class="demo-strip">Maqueta de demostración: los datos se guardan solo en este navegador.</div>' +
-      '<header class="topbar"><form class="search" data-search role="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4A5664" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><label class="sr" for="q">Buscar</label><input id="q" name="q" placeholder="Buscar por N° de orden, equipo, serie o TAG" value="' + esc(UI.f.q) + '"></form>' +
-      '<div class="top-right"><button class="icon-btn" data-act="notif" aria-label="Notificaciones (' + unread.length + ' sin leer)" aria-expanded="' + UI.notif + '"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E1B2A" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg>' + (unread.length ? '<span class="dot">' + unread.length + '</span>' : '') + '</button>' +
+      '<header class="topbar"><form class="search" data-search role="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><label class="sr" for="q">Buscar</label><input id="q" name="q" placeholder="Buscar por N° de orden, equipo, serie o TAG" value="' + esc(UI.f.q) + '"></form>' +
+      '<div class="top-right"><button class="icon-btn" data-act="notif" aria-label="Notificaciones (' + unread.length + ' sin leer)" aria-expanded="' + UI.notif + '"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg>' + (unread.length ? '<span class="dot">' + unread.length + '</span>' : '') + '</button>' +
       '<button class="user-chip" data-act="logout" title="Cerrar sesión">' + avatar(ME) + '<span><strong>' + esc(ME.nombre) + '</strong><br><span class="muted">' + esc(ME.rol === 'cliente' ? cli(ME.clienteId).nombre : rolName(ME.rol)) + ' · Cerrar sesión</span></span></button></div>' + notif + '</header>' +
       '<div class="content" id="main" tabindex="-1">' + inner + '</div></div></div>';
   }
@@ -577,7 +577,7 @@
           return '<div class="bar"><span class="lbl">' + esc(t.nombre) + '</span><span class="track"><span style="width:' + (n * 100 / maxL) + '%"></span></span><span class="v">' + n + '</span></div>';
         }).join('') + '</div></section>' +
         '<section class="panel"><h2 style="margin-bottom:14px">Órdenes por estado</h2><div class="stack" style="gap:8px">' + byState.map(function (x) {
-          return '<div class="bar"><span class="lbl small">' + C.ST[x[0]].l + '</span><span class="track"><span style="width:' + (x[1] * 100 / maxS) + '%;background:var(--orange)"></span></span><span class="v">' + x[1] + '</span></div>';
+          return '<div class="bar"><span class="lbl small">' + C.ST[x[0]].l + '</span><span class="track"><span style="width:' + (x[1] * 100 / maxS) + '%;background:var(--gold)"></span></span><span class="v">' + x[1] + '</span></div>';
         }).join('') + '</div></section></div>';
     }
     if (ME.rol === 'tecnico') {
@@ -591,7 +591,7 @@
     return head('Hola, ' + esc(ME.nombre.split(' ')[0]), esc(cli(ME.clienteId).nombre) + ' · Siga el estado de sus trabajos con Serteacom.', '<a class="btn btn-p" href="#/nueva">Nueva solicitud</a>') +
       '<div class="grid" style="--min:180px;margin-bottom:18px">' + kpi(act.length, 'Trabajos en curso') + kpi(list.filter(function (o) { return o.estado === 'aprobacion'; }).length, 'Cotizaciones por aprobar', 'or') +
       kpi(list.filter(function (o) { return o.estado === 'despacho'; }).length, 'Entregas por coordinar', 'ok') + kpi(list.filter(function (o) { return o.estado === 'cerrada'; }).length, 'Trabajos cerrados') + '</div>' +
-      (turn.length ? '<section class="panel" style="margin-bottom:18px;border-color:var(--orange)"><div class="panel-head"><h2>Requieren su respuesta</h2></div>' + otTable(turn) + '</section>' : '') +
+      (turn.length ? '<section class="panel" style="margin-bottom:18px;border-color:var(--gold)"><div class="panel-head"><h2>Requieren su respuesta</h2></div>' + otTable(turn) + '</section>' : '') +
       '<section class="panel"><div class="panel-head"><h2>Sus trabajos en curso</h2><a href="#/ordenes" class="small">Ver historial completo →</a></div>' + otTable(act, { empty: 'No tiene trabajos en curso. <a href="#/nueva">Crear una solicitud</a>.' }) + '</section>';
   }
 
@@ -863,7 +863,7 @@
     var params = []; o.mediciones.forEach(function (m) { if (params.indexOf(m.param) < 0) params.push(m.param); });
     var hs = o.horas.reduce(function (a, x) { return a + x.horas; }, 0);
     return '<div class="row no-print" style="justify-content:space-between;margin-bottom:14px"><a href="#/ot/' + o.id + '" class="small">← Volver a la orden</a><button class="btn btn-p" data-act="print">Imprimir o guardar PDF</button></div>' +
-      '<article class="report"><div class="head"><div><div class="row" style="gap:10px"><span class="brand-mark">' + GEAR + '</span><strong style="font-family:Archivo,sans-serif;font-size:22px;letter-spacing:.04em;color:var(--navy)">SERTEACOM</strong></div><p class="small muted" style="margin-top:6px">Serteacom S.A. · RUT 76.341.115-K · Javiera Carrera 118, Colina<br>ISO 9001 · ISO 14001 · ISO 45001</p></div>' +
+      '<article class="report"><div class="head"><div><div class="row" style="gap:10px"><span class="brand-mark">' + GEAR + '</span><strong class="report-logo">SERTEACOM</strong></div><p class="small muted" style="margin-top:6px">Serteacom S.A. · RUT 76.341.115-K · Javiera Carrera 118, Colina<br>ISO 9001 · ISO 14001 · ISO 45001</p></div>' +
       '<div style="text-align:right"><h1 style="font-size:22px">Informe técnico</h1><p><strong>' + o.id + '</strong></p><p class="small muted">Emitido ' + fmtD(o.qa ? o.qa.fecha : nowISO()) + (o.qa ? '' : ' · BORRADOR') + '</p></div></div>' +
       '<h2>Identificación</h2><dl class="kv"><dt>Cliente</dt><dd>' + esc(c.nombre) + ' · RUT ' + esc(c.rut) + '</dd><dt>Orden de compra</dt><dd>' + esc(o.ocCliente || '—') + '</dd><dt>Servicio</dt><dd>' + esc(svc(o.servicio)) + ' · ' + (o.modalidad === 'taller' ? 'En taller' : 'En terreno') + '</dd><dt>Equipo</dt><dd>' + eqName(e) + '</dd><dt>Serie / TAG</dt><dd>' + esc(e.serie) + ' / ' + esc(e.tag) + '</dd><dt>Potencia / tensión</dt><dd>' + esc(e.potencia + ' / ' + e.tension) + '</dd><dt>Fechas</dt><dd>Solicitud ' + fmtD(o.creada) + (o.fechas.diagnostico ? ' · Recepción ' + fmtD(o.fechas.diagnostico) : '') + (o.fechas.revision ? ' · Término ' + fmtD(o.fechas.revision) : '') + '</dd></dl>' +
       '<h2>Falla informada</h2><p>' + esc(o.falla) + '</p>' +
