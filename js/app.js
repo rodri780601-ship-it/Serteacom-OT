@@ -54,6 +54,34 @@
       .map(function (x) { return { ot: x.id, fecha: x.fechas.entregada || x.fechas.cerrada }; }).sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; });
     return fs[0] || null;
   }
+  // Resultado de cierre sin reparación (las reparadas no tienen resultado)
+  var RESULTADOS = { baja: 'De baja (sin reparación posible)', devuelto: 'Devuelto sin reparar' };
+  function resBadge(o) { return o.resultado ? ' <span class="badge res-' + o.resultado + '">' + (o.resultado === 'baja' ? 'De baja' : 'Devuelto sin reparar') + '</span>' : ''; }
+  // Garantía: vigente si la fecha «garantía hasta» de la orden original no ha pasado
+  function garantiaVigente(x) { return !!(x && x.garantiaHasta && isoDia(x.garantiaHasta) >= hoy()); }
+  function garantiaTxt(x) { return garantiaVigente(x) ? 'Garantía vigente hasta el ' + fmtD(x.garantiaHasta) : 'Garantía vencida el ' + fmtD(x.garantiaHasta); }
+  // Órdenes originales posibles para un reingreso por garantía: cerradas y reparadas (con fecha de garantía)
+  function otsConGarantia() { return visibleOTs().filter(function (x) { return x.estado === 'cerrada' && !x.resultado && x.garantiaHasta; }).sort(function (a, b) { return a.fechas.cerrada < b.fechas.cerrada ? 1 : -1; }); }
+  function garantiaFields() {
+    return '<fieldset><legend>Garantía</legend><div class="fgrid"><label class="check full"><input type="checkbox" name="garantia" data-garantia> Ingreso por garantía de una reparación anterior</label>' +
+      '<label class="f full" data-garbox hidden><span>Orden original del mismo equipo <span class="req">*</span></span><select name="garantiaDe" data-garsel><option value="">Seleccione…</option>' + otsConGarantia().map(function (x) {
+        return '<option value="' + x.id + '" data-eq="' + x.equipoId + '" hidden>' + x.id + ' · ' + esc(svc(x.servicio)) + ' · cerrada el ' + fmtD(x.fechas.cerrada) + ' · ' + (garantiaVigente(x) ? 'vigente hasta ' : 'vencida el ') + fmtD(x.garantiaHasta) + '</option>';
+      }).join('') + '</select><span class="hint">Se muestran las órdenes cerradas del equipo elegido. Si la garantía está vigente, el presupuesto se propone en $0.</span></label></div></fieldset>';
+  }
+  function validaGarantia(f, cid, eid) {
+    var x = getOT(f.garantiaDe);
+    if (!eid || eid === 'nuevo') return err('Elija un equipo ya registrado: un ingreso por garantía se enlaza a una orden anterior del mismo equipo.');
+    if (!x) return err('Seleccione la orden original del ingreso por garantía.');
+    if (x.equipoId !== eid || x.clienteId !== cid || !canSee(x)) return err('Seleccione una orden original del mismo equipo.');
+    if (x.estado !== 'cerrada' || x.resultado || !x.garantiaHasta) return err('Seleccione una orden original cerrada y reparada (con garantía).');
+    return { x: x, vigente: garantiaVigente(x) };
+  }
+  function enlazarGarantia(ot, g) {
+    ot.garantiaDe = g.x.id; ot.garantiaVigente = g.vigente;
+    g.x.reingresos = g.x.reingresos || []; g.x.reingresos.push(ot.id);
+    log(ot, 'Ingreso por garantía', 'Orden original ' + g.x.id + ' · ' + garantiaTxt(g.x));
+    log(g.x, 'Reingreso por garantía', 'Nueva orden ' + ot.id + ' · ' + garantiaTxt(g.x));
+  }
   function rolName(r) { return { jefe: 'Jefe de operaciones', tecnico: 'Técnico', cliente: 'Cliente' }[r] || ''; }
   function active(o) { return ['cerrada', 'rechazada', 'cancelada'].indexOf(o.estado) < 0; }
   function stIdx(o) { return C.FLOW.indexOf(o.estado); }
@@ -175,7 +203,7 @@
   // OT que se pueden facturar: entregadas o cerradas, con presupuesto aprobado y sin factura vigente
   function facturables(cid, em) {
     return DB.ots.filter(function (o) {
-      return ['entregada', 'cerrada'].indexOf(o.estado) >= 0 && !o.resultado && o.cotizacion && o.cotizacion.respuesta && o.cotizacion.respuesta.aprobada && !facDe(o) && (!cid || o.clienteId === cid) && (!em || o.emisoraId === em);
+      return ['entregada', 'cerrada'].indexOf(o.estado) >= 0 && !o.resultado && o.cotizacion && o.cotizacion.respuesta && o.cotizacion.respuesta.aprobada && neto(o.cotizacion) > 0 && !facDe(o) && (!cid || o.clienteId === cid) && (!em || o.emisoraId === em);
     });
   }
   function sigNumero(em) { return DB.facturas.filter(function (fa) { return fa.emisoraId === em; }).reduce(function (a, fa) { return Math.max(a, fa.numero); }, 0) + 1; }
@@ -296,6 +324,10 @@
     d.ots.forEach(function (o) { if (o.facturaId === undefined) o.facturaId = null; });
   };
 
+  MIG[5] = function (d) { // v5 → v6: garantía enlazada y cierres sin reparación
+    d.ots.forEach(function (o) { if (!o.reingresos) o.reingresos = []; if (o.garantiaDe === undefined) o.garantiaDe = null; });
+  };
+
   function load() {
     var raw = null;
     try { raw = localStorage.getItem(KEY) || localStorage.getItem(OLDKEY); } catch (e) {}
@@ -393,7 +425,11 @@
     if (!byId(DB.emisoras, emId)) return err('Seleccione la empresa emisora.');
     return { pl: pl, emId: emId };
   }
+  // La OT nueva nace sin factura ni garantía
   function otNueva(cid, eid, f, pl, emId) {
+    return Object.assign(otBase(cid, eid, f, pl, emId), { facturaId: null, garantiaDe: null, reingresos: [] });
+  }
+  function otBase(cid, eid, f, pl, emId) {
     var id = 'OT-' + new Date().getFullYear() + '-' + String(DB.seq++).padStart(4, '0');
     return { id: id, clienteId: cid, solicitanteId: ME.rol === 'cliente' ? ME.id : (clientUsers(cid)[0] || ME.id), equipoId: eid, servicio: f.servicio, modalidad: f.modalidad || 'taller', prioridad: f.prioridad || 'normal',
       emisoraId: emId, plantaId: pl.id, supervisorId: f.supervisorId || null, docs: docsIni(cli(cid)),
@@ -426,6 +462,7 @@
         if (f.tieneSerie !== 'si' && f.tieneSerie !== 'no') return 'Indique si el equipo tiene número de serie.';
         if (f.tieneSerie === 'si' && !f.eSerie) return 'Indique el número de serie o marque que el equipo no tiene serie legible.';
       } else if (!byId(DB.equipos, eid) || eq(eid).clienteId !== cid) return 'Seleccione un equipo del cliente o registre uno nuevo.';
+      var gar = null; if (f.garantia) { gar = validaGarantia(f, cid, eid); if (gar.error) return gar; }
       if (eid === 'nuevo') {
         eid = 'e' + Date.now();
         var sinSerie = f.tieneSerie === 'no';
@@ -436,6 +473,7 @@
       ot.origen = 'recepcion';
       ot.recepcion = { guia: f.guia, fecha: diaISO(f.fechaIngreso), foto: form.__img || null, yaEnTaller: !!f.yaEnTaller, garantia: !!f.garantia, user: ME.id };
       DB.ots.push(ot);
+      if (gar) enlazarGarantia(ot, gar);
       log(ot, 'Equipo recibido en taller', 'Guía de despacho de ingreso N° ' + f.guia + ' · Ingreso ' + fmtD(ot.recepcion.fecha) + ' · Servicio: ' + svc(f.servicio) + ' · Criticidad: ' + critTxt(ot.prioridad) +
         (f.yaEnTaller ? ' · El equipo ya estaba en taller' : '') + (f.garantia ? ' · Ingreso por garantía' : '') + (tag ? ' · Sin serie legible: TAG interno ' + tag : '') + (form.__img ? ' · Foto de la guía adjunta' : ''));
       if (f.tecnicoId) {
@@ -458,6 +496,8 @@
       if (!C.CRIT.some(function (c) { return c.k === f.prioridad; })) return 'Seleccione la criticidad.';
       if (f.fechaReq) { var fe = fechaErr(f.fechaReq, 'la fecha requerida'); if (fe) return err(fe); }
       var eid = f.equipoId;
+      if (eid && eid !== 'nuevo' && (!byId(DB.equipos, eid) || eq(eid).clienteId !== cid)) return 'Seleccione un equipo del cliente o registre uno nuevo.';
+      var gar = null; if (f.garantia) { gar = validaGarantia(f, cid, eid); if (gar.error) return gar; }
       if (eid === 'nuevo' || !eid) {
         if (!f.eTipo) return 'Indique al menos el tipo de equipo.';
         eid = 'e' + Date.now();
@@ -468,6 +508,7 @@
       ot.adjuntos = files;
       if (f.oc) ot.docs.OC = { estado: 'recibido', numero: f.oc, fecha: nowISO(), archivo: null };
       DB.ots.push(ot);
+      if (gar) enlazarGarantia(ot, gar);
       log(ot, ME.rol === 'cliente' ? 'Solicitud creada' : 'Solicitud creada por operaciones', 'Servicio: ' + svc(f.servicio) + ' · Planta: ' + pl.nombre + (f.oc ? ' · OC ' + f.oc : '') + (files.length ? ' · ' + files.length + ' adjunto(s)' : ''));
       notify(jefes(), ot, 'Nueva solicitud de ' + cli(cid).nombre);
       mail(ot, ME.rol === 'cliente' ? [ME.id] : clientUsers(cid), 'Confirmación de recepción de solicitud ' + id);
@@ -584,6 +625,22 @@
       log(o, 'Presupuesto rechazado por el cliente', f.motivo);
       notify(jefes(), o, 'El cliente rechazó el presupuesto de ' + o.id);
       return 'Presupuesto rechazado. Operaciones revisará su comentario.';
+    },
+    // Cierre sin reparación: «De baja» o «Devuelto sin reparar». Pasa por coordinación de entrega y luego se cierra
+    sinReparar: function (o, f) {
+      if (ME.rol === 'tecnico') return 'Elija otra acción: el cierre sin reparación lo registra operaciones o el cliente.';
+      if (!RESULTADOS[f.tipo]) return 'Seleccione el tipo de cierre.';
+      var ok = ME.rol === 'cliente' ? ['aprobacion'] : ['diagnostico', 'cotizacion', 'aprobacion'];
+      if (ok.indexOf(o.estado) < 0) return 'Elija una orden en ' + (ME.rol === 'cliente' ? 'espera de su aprobación' : 'diagnóstico, presupuesto o aprobación') + '.';
+      if (ME.rol === 'cliente' && f.tipo !== 'devuelto') return 'Elija «Devuelto sin reparar».';
+      if (!f.motivo) return 'Indique el motivo.';
+      o.resultado = f.tipo; o.resultadoMotivo = f.motivo; o.resultadoFecha = nowISO(); o.resultadoUser = ME.id;
+      if (o.cotizacion && o.estado === 'aprobacion') o.cotizacion.respuesta = { aprobada: false, fecha: nowISO(), user: ME.id, comentario: RESULTADOS[f.tipo] + ': ' + f.motivo };
+      setState(o, 'despacho');
+      log(o, f.tipo === 'baja' ? 'Equipo dado de baja (sin reparación posible)' : 'Equipo devuelto sin reparar', 'Motivo: ' + f.motivo + ' · Pasa a coordinación de entrega');
+      notify(ME.rol === 'cliente' ? jefes().concat([o.tecnicoId]) : clientUsers(o.clienteId).concat([o.tecnicoId]), o, RESULTADOS[f.tipo] + ' en ' + o.id + ': coordinar la entrega del equipo');
+      mail(o, clientUsers(o.clienteId), RESULTADOS[f.tipo] + ': coordinación de entrega');
+      return RESULTADOS[f.tipo] + '. La orden pasa a coordinación de entrega.';
     },
     avance: function (o, f) {
       var p = Math.max(0, Math.min(100, num(f.pct)));
@@ -791,11 +848,12 @@
     },
     recepcionCliente: function (o, f) {
       o.evaluacion = { nota: num(f.nota) || null, comentario: f.comentario || '', fecha: nowISO() };
-      o.garantiaHasta = new Date(Date.now() + ((o.cotizacion && o.cotizacion.garantiaMeses) || 6) * 30.4 * DAY).toISOString();
+      // Sin reparación no hay garantía
+      if (!o.resultado) o.garantiaHasta = new Date(Date.now() + ((o.cotizacion && o.cotizacion.garantiaMeses) || 6) * 30.4 * DAY).toISOString();
       setState(o, 'cerrada');
       log(o, ME.rol === 'cliente' ? 'Recepción conforme y cierre' : 'Orden cerrada por operaciones', o.evaluacion.nota ? 'Evaluación: ' + o.evaluacion.nota + '/5' : 'Sin evaluación');
       notify(ME.rol === 'cliente' ? jefes().concat([o.tecnicoId]) : clientUsers(o.clienteId), o, 'Orden ' + o.id + ' cerrada');
-      return 'Orden cerrada. Garantía hasta ' + fmtD(o.garantiaHasta) + '.';
+      return 'Orden cerrada.' + (o.garantiaHasta ? ' Garantía hasta ' + fmtD(o.garantiaHasta) + '.' : '');
     },
     mensaje: function (o, f) {
       if (!f.texto) return 'Escriba un mensaje.';
@@ -988,7 +1046,7 @@
       return '<tr class="click" data-href="#/ot/' + o.id + '" tabindex="0"><td class="nowrap"><strong>' + o.id + '</strong>' + (turn ? '<span class="sub turn">Requiere su acción</span>' : '') + '</td>' +
         '<td>' + eqName(e) + '<span class="sub">' + esc(svc(o.servicio)) + ' · ' + (o.modalidad === 'taller' ? 'Taller' : 'Terreno') + '</span></td>' +
         (showCli ? '<td>' + esc(cli(o.clienteId).nombre) + '<span class="sub">' + esc(tagTxt(e)) + '</span></td>' : '<td>' + esc(tagTxt(e)) + '<span class="sub">' + esc(e.ubicacion) + '</span></td>') +
-        '<td>' + badge(o.estado) + (o.estado === 'ejecucion' && !isCli() ? '<span class="sub">Avance ' + o.avance + '%</span>' : '') + '</td>' +
+        '<td>' + badge(o.estado) + resBadge(o) + (o.estado === 'ejecucion' && !isCli() ? '<span class="sub">Avance ' + o.avance + '%</span>' : '') + '</td>' +
         (showTec ? '<td>' + (o.tecnicoId ? esc(user(o.tecnicoId).nombre) : '<span class="muted">Sin asignar</span>') + '</td>' : '') +
         '<td>' + prio(o.prioridad) + '</td><td>' + slaHtml(o) + '</td><td class="nowrap muted small">' + rel(new Date(lastUpd(o)).toISOString()) + '</td></tr>';
     }).join('');
@@ -1240,7 +1298,7 @@
       '<div class="full"><span class="f" style="font-size:13.5px;font-weight:600;display:block;margin-bottom:6px">Modalidad</span><div class="radio-cards"><label><input type="radio" name="modalidad" value="taller" checked><span><strong>En taller Serteacom</strong><br><span class="hint">Enviamos o retiramos el equipo.</span></span></label><label><input type="radio" name="modalidad" value="terreno"><span><strong>En terreno</strong><br><span class="hint">El trabajo se hace en nuestras instalaciones.</span></span></label></div></div></div></fieldset>' +
       '<fieldset><legend>Equipo</legend><div class="fgrid"><label class="f full"><span>Equipo <span class="req">*</span></span><select name="equipoId" required data-pickeq><option value="">Seleccione…</option>' + eqs.map(function (e) { return '<option value="' + e.id + '" data-cli="' + e.clienteId + '" data-planta="' + (e.plantaId || '') + '">' + eqName(e) + ' · Serie ' + esc(e.serie) + ' · TAG ' + esc(e.tag) + '</option>'; }).join('') + '<option value="nuevo">+ Registrar un equipo nuevo</option></select></label></div>' +
       '<div class="fgrid" data-neweq hidden style="margin-top:14px"><label class="f"><span>Tipo de equipo <span class="req">*</span></span><input name="eTipo" list="tipos" placeholder="Ej.: Bomba sumergible"><datalist id="tipos"><option>Bomba sumergible</option><option>Bomba centrífuga</option><option>Motor eléctrico</option><option>Reductor</option><option>Motorreductor</option><option>Ventilador centrífugo</option><option>Ventilador axial</option><option>Generador</option></datalist></label>' +
-      '<label class="f">Marca<input name="eMarca"></label><label class="f">Modelo<input name="eModelo"></label><label class="f">N° de serie<input name="eSerie"></label><label class="f">Potencia<input name="ePot" placeholder="Ej.: 45 kW"></label><label class="f">Tensión<input name="eTen" placeholder="Ej.: 380 V"></label><label class="f">TAG o código interno<input name="eTag"></label><label class="f">Ubicación<input name="eUbi" placeholder="Planta, estación, faena"></label></div></fieldset>' +
+      '<label class="f">Marca<input name="eMarca"></label><label class="f">Modelo<input name="eModelo"></label><label class="f">N° de serie<input name="eSerie"></label><label class="f">Potencia<input name="ePot" placeholder="Ej.: 45 kW"></label><label class="f">Tensión<input name="eTen" placeholder="Ej.: 380 V"></label><label class="f">TAG o código interno<input name="eTag"></label><label class="f">Ubicación<input name="eUbi" placeholder="Planta, estación, faena"></label></div></fieldset>' + garantiaFields() +
       '<fieldset><legend>Detalle</legend><div class="fgrid"><label class="f full"><span>Descripción de la falla o del trabajo <span class="req">*</span></span><textarea name="falla" required placeholder="¿Qué síntomas presenta? ¿Desde cuándo? ¿Hubo algún evento (inundación, sobrecarga)?"></textarea></label>' +
       '<label class="f">N° de orden de compra (si ya la tiene)<input name="oc"></label><label class="f">Fotos o documentos<input type="file" name="adj" multiple accept="image/*,.pdf"><span class="hint">Fotos del equipo y de la placa.</span></label></div></fieldset>' +
       '<div class="row"><button class="btn btn-p" type="submit">Enviar solicitud</button><a class="btn btn-g" href="#/">Cancelar</a></div></form>';
@@ -1252,15 +1310,15 @@
     if (isCli()) {
       var ci = cliStage(o.estado);
       return '<div class="stepper" aria-label="Etapas de su solicitud">' + CLI_FLOW.map(function (g, k) {
-        var cls = k < ci || o.estado === 'cerrada' ? 'done' : k === ci ? 'now' : '';
         var f = o.fechas[g.st[0]] || o.fechas[g.st[1]];
-        return '<div class="step ' + cls + '"' + (k === ci ? ' aria-current="step"' : '') + '><span class="c">' + (cls === 'done' ? '✓' : k + 1) + '</span><span>' + g.short + '<small>' + (f && k <= ci ? fmtD(f).replace(/ de /g, ' ') : '') + '</small></span></div>';
+        var cls = o.resultado && !f && k < ci ? 'skip' : k < ci || o.estado === 'cerrada' ? 'done' : k === ci ? 'now' : '';
+        return '<div class="step ' + cls + '"' + (k === ci ? ' aria-current="step"' : '') + '><span class="c">' + (cls === 'skip' ? '–' : cls === 'done' ? '✓' : k + 1) + '</span><span>' + g.short + '<small>' + (cls === 'skip' ? 'Omitida' : f && k <= ci ? fmtD(f).replace(/ de /g, ' ') : '') + '</small></span></div>';
       }).join('') + '</div>';
     }
     var i = stIdx(o);
     return '<div class="stepper" aria-label="Avance del proceso">' + C.FLOW.map(function (s, k) {
-      var cls = k < i ? 'done' : k === i ? 'now' : '';
-      return '<div class="step ' + cls + '"' + (k === i ? ' aria-current="step"' : '') + '><span class="c">' + (k < i ? '✓' : k + 1) + '</span><span>' + C.ST[s].short + '<small>' + (o.fechas[s] ? fmtD(o.fechas[s]).replace(/ de /g, ' ') : '') + '</small></span></div>';
+      var cls = o.resultado && !o.fechas[s] && k < i ? 'skip' : k < i ? 'done' : k === i ? 'now' : '';
+      return '<div class="step ' + cls + '"' + (k === i ? ' aria-current="step"' : '') + '><span class="c">' + (cls === 'skip' ? '–' : k < i ? '✓' : k + 1) + '</span><span>' + C.ST[s].short + '<small>' + (cls === 'skip' ? 'Omitida' : o.fechas[s] ? fmtD(o.fechas[s]).replace(/ de /g, ' ') : '') + '</small></span></div>';
     }).join('') + '</div>';
   }
 
@@ -1277,8 +1335,8 @@
     var report = (ME.rol !== 'cliente' && stIdx(o) >= 5) || stIdx(o) >= 7;
     var pl = planta(o.clienteId, o.plantaId), sp = superv(o.clienteId, o.plantaId, o.supervisorId);
     return '<div class="row no-print" style="margin-bottom:10px"><a href="#/ordenes" class="small">← Volver a órdenes</a></div>' +
-      '<section class="ot-head"><div class="ot-title"><h1>' + o.id + '</h1>' + badge(o.estado) + prio(o.prioridad) + slaHtml(o) +
-      '<span style="margin-left:auto" class="row">' + (report ? '<a class="btn btn-o btn-sm" href="#/informe/' + o.id + '">Informe técnico</a>' : '') + '</span></div>' +
+      '<section class="ot-head"><div class="ot-title"><h1>' + o.id + '</h1>' + badge(o.estado) + resBadge(o) + (o.garantiaDe ? '<span class="badge gar">Garantía</span>' : '') + prio(o.prioridad) + slaHtml(o) +
+      '<span style="margin-left:auto" class="row">' + (report ? '<a class="btn btn-o btn-sm" href="#/informe/' + o.id + '">Informe técnico</a>' : '') + (salidaOk(o) ? '<a class="btn btn-o btn-sm" href="#/salida/' + o.id + '">Informe de salida</a>' : '') + '</span></div>' +
       '<dl class="meta"><div><dt>Cliente</dt><dd>' + esc(c.nombre) + '</dd></div><div><dt>Planta</dt><dd>' + esc(pl ? pl.nombre : '—') + '</dd></div><div><dt>Supervisor</dt><dd>' + esc(sp ? sp.nombre : '—') + '</dd></div><div><dt>Empresa emisora</dt><dd>' + esc(emisora(o.emisoraId).razon) + '</dd></div><div><dt>Equipo</dt><dd><a href="#/equipo/' + e.id + '">' + eqName(e) + '</a></dd></div><div><dt>Serie / TAG</dt><dd>' + esc(e.serie || '—') + ' / ' + esc(e.tag || '—') + '</dd></div>' +
       '<div><dt>Servicio</dt><dd>' + esc(svc(o.servicio)) + '</dd></div><div><dt>Modalidad</dt><dd>' + (o.modalidad === 'taller' ? 'En taller' : 'En terreno') + '</dd></div><div><dt>Técnico</dt><dd>' + (o.tecnicoId ? esc(user(o.tecnicoId).nombre) : 'Sin asignar') + '</dd></div>' +
       '<div><dt>Creada</dt><dd>' + fmtD(o.creada) + '</dd></div><div><dt>Plazo comprometido</dt><dd>' + fmtD(o.plazoCompromiso) + '</dd></div>' + (facDe(o) && ME.rol !== 'tecnico' ? '<div><dt>Factura</dt><dd><a href="#/factura/' + facDe(o).id + '">N° ' + facDe(o).numero + '</a> · ' + facBadge(facDe(o)) + '</dd></div>' : '') + '</dl>' + stepper(o) + '</section>' +
@@ -1329,6 +1387,7 @@
       var tot = neto(o.cotizacion) * (1 + IVA);
       var summary = '<div class="note"><strong>' + esc(o.cotizacion.numero) + '</strong> · Total ' + money(tot) + ' IVA incluido' + (o.cotizacion.moneda === 'UF' ? ' (' + fmtUF(netoMon(o.cotizacion) * (1 + IVA)) + ')' : '') + ' · ' + esc(formaPago(o.cotizacion.formaPago).t) + ' · Plazo ' + o.cotizacion.plazoDias + ' días · Garantía ' + o.cotizacion.garantiaMeses + ' meses<br><a href="#/presupuesto/' + o.id + '">Ver presupuesto completo</a></div>';
       if (r === 'cliente') h = '<div class="action-panel"><h2>Su respuesta al presupuesto</h2>' + summary + fForm('aprobar', o, '<label class="f">N° de orden de compra<input name="oc" value="' + esc(docNum(o, 'OC')) + '"></label><label class="f">Comentario<input name="comentario"></label><button class="btn btn-p btn-block">Aprobar presupuesto</button>') +
+        '<details><summary class="small" style="font-size:14px">No reparar: retirar el equipo sin reparar</summary>' + fForm('sinReparar', o, '<input type="hidden" name="tipo" value="devuelto"><p class="small muted">El equipo se le devuelve sin intervenir y la orden se cierra sin garantía.</p><label class="f"><span>Motivo <span class="req">*</span></span><textarea name="motivo" required style="min-height:60px"></textarea></label><button class="btn btn-bad btn-block">Retirar sin reparar</button>') + '</details>' +
         '<details><summary class="small" style="font-size:14px">Rechazar o pedir cambios</summary>' + fForm('rechazarCot', o, '<label class="f"><span>¿Qué debemos cambiar? <span class="req">*</span></span><textarea name="motivo" required></textarea></label><button class="btn btn-bad btn-block">Enviar respuesta</button>') + '</details></div>';
       else if (r === 'jefe') h = wait('El cliente debe aprobar el presupuesto.') + '<details class="panel"><summary class="small" style="font-size:14px">Registrar aprobación recibida por correo o teléfono</summary>' + fForm('aprobar', o, summary + '<label class="f">N° de orden de compra<input name="oc"></label><input type="hidden" name="comentario" value="Aprobación recibida fuera del sistema"><button class="btn btn-d btn-block">Registrar aprobación</button>') + '</details>';
       else h = wait('Esperando la aprobación del cliente para comenzar.');
@@ -1351,7 +1410,7 @@
     } else if (st === 'despacho') {
       var coord = '<div class="radio-cards"><label><input type="radio" name="tipo" value="despacho" checked><span><strong>Despacho</strong><br><span class="hint">Serteacom lo lleva.</span></span></label><label><input type="radio" name="tipo" value="retiro"><span><strong>Retiro en taller</strong><br><span class="hint">Colina.</span></span></label></div>' +
         '<label class="f"><span>Fecha <span class="req">*</span></span>' + fDate('fecha', ymd(new Date(Date.now() + 2 * DAY)), { req: true }) + '</label><label class="f">Dirección de despacho<input name="direccion" value="' + esc(cli(o.clienteId).direccion) + '"></label><label class="f">Contacto que recibe<input name="contacto" value="' + esc(user(o.solicitanteId).nombre) + '"></label>';
-      if (r === 'cliente') h = '<div class="action-panel"><h2>Su equipo está listo</h2><p class="small">El trabajo está terminado. Coordine la entrega.</p>' + fForm('coordinar', o, coord + '<button class="btn btn-p btn-block">Confirmar entrega</button>') + '</div>';
+      if (r === 'cliente') h = '<div class="action-panel"><h2>' + (o.resultado ? 'Coordine la devolución de su equipo' : 'Su equipo está listo') + '</h2><p class="small">' + (o.resultado ? esc(RESULTADOS[o.resultado]) + ': ' + esc(o.resultadoMotivo) + '. ' : 'El trabajo está terminado. ') + 'Coordine la entrega.</p>' + fForm('coordinar', o, coord + '<button class="btn btn-p btn-block">Confirmar entrega</button>') + '</div>';
       else if (r === 'jefe') h = wait('El cliente fue notificado y debe coordinar la entrega.') + '<div class="row">' + fForm('reaviso', o, '<button class="btn btn-o btn-sm">Reenviar aviso al cliente</button>') + '</div><details class="panel"><summary class="small" style="font-size:14px">Registrar coordinación acordada por teléfono</summary>' + fForm('coordinar', o, coord + '<button class="btn btn-d btn-block">Registrar</button>') + '</details>';
       else h = wait('Esperando que el cliente coordine la entrega.');
     } else if (st === 'coordinado') {
@@ -1363,9 +1422,10 @@
       else if (r === 'jefe') h = wait('El cliente debe confirmar la recepción.') + fForm('recepcionCliente', o, '<button class="btn btn-g btn-sm">Cerrar sin evaluación del cliente</button>');
       else h = wait('Equipo entregado; falta la confirmación del cliente.');
     } else if (st === 'cerrada') {
-      h = '<div class="note ok"><strong>Orden cerrada</strong> el ' + fmtD(o.fechas.cerrada) + '.' + (o.garantiaHasta ? '<br>Garantía vigente hasta el ' + fmtD(o.garantiaHasta) + '.' : '') + (o.evaluacion && o.evaluacion.nota ? '<br>Evaluación del cliente: ' + o.evaluacion.nota + '/5' : '') + '</div>';
+      h = '<div class="note ' + (o.resultado ? 'bad' : 'ok') + '"><strong>Orden cerrada</strong> el ' + fmtD(o.fechas.cerrada) + '.' + (o.resultado ? '<br>' + esc(RESULTADOS[o.resultado]) + '. Sin garantía.' : '') + (o.garantiaHasta ? '<br>Garantía vigente hasta el ' + fmtD(o.garantiaHasta) + '.' : '') + (o.evaluacion && o.evaluacion.nota ? '<br>Evaluación del cliente: ' + o.evaluacion.nota + '/5' : '') + '</div>';
       if (r === 'cliente') h += '<a class="btn btn-o" href="#/nueva">Solicitar un nuevo trabajo</a>';
     } else h = '<div class="note bad">Orden ' + C.ST[st].l.toLowerCase() + '.</div>';
+    if (r === 'jefe' && ['diagnostico', 'cotizacion', 'aprobacion'].indexOf(st) >= 0) h += '<details class="panel"><summary class="small" style="font-size:14px">Cerrar sin reparación</summary>' + fForm('sinReparar', o, '<div class="radio-cards"><label><input type="radio" name="tipo" value="baja" checked><span><strong>De baja</strong><br><span class="hint">Sin reparación posible.</span></span></label><label><input type="radio" name="tipo" value="devuelto"><span><strong>Devuelto sin reparar</strong><br><span class="hint">El cliente no autoriza o retira.</span></span></label></div><label class="f"><span>Motivo <span class="req">*</span></span><textarea name="motivo" required style="min-height:60px"></textarea></label><p class="small muted">Pasa a coordinación de entrega y luego se cierra, sin garantía.</p><button class="btn btn-bad btn-block">Registrar cierre sin reparación</button>') + '</details>';
     if (r === 'jefe' && facturables(o.clienteId, o.emisoraId).indexOf(o) >= 0) h += '<section class="panel"><h2 style="font-size:16px;margin-bottom:8px">Facturación</h2><p class="small">' + (docsFaltan(o).length ? 'Falta ' + docsFaltan(o).join(' y ') + ' para facturar.' : 'Orden lista para facturar.') + '</p><a class="btn btn-o btn-block" href="#/facturar/' + o.id + '">Facturar esta orden</a></section>';
     if (r === 'jefe' && ST_PLAZO.indexOf(st) >= 0 && o.plazoCompromiso && o.cotizacion) h += '<details class="panel"><summary class="small" style="font-size:14px">Cambiar plazo de entrega</summary>' + fForm('plazo', o, '<p class="small muted">Plazo actual: ' + fmtD(o.plazoCompromiso) + '. El cambio queda en el historial y se avisa al cliente; la orden no cambia de etapa.</p><label class="f"><span>Nueva fecha de entrega <span class="req">*</span></span>' + fDate('fechaPlazo', isoDia(o.plazoCompromiso), { req: true }).replace('min="' + AMIN + '-01-01"', 'min="' + hoy() + '"') + '</label><label class="f"><span>Motivo <span class="req">*</span></span><textarea name="motivo" required style="min-height:60px"></textarea></label><button class="btn btn-d btn-block">Cambiar plazo</button>') + '</details>';
     if (r === 'jefe' && o.tecnicoId && active(o) && stIdx(o) >= 1 && stIdx(o) <= 6) h += '<details class="panel"><summary class="small" style="font-size:14px">Reasignar técnico</summary>' + fForm('reasignar', o, '<label class="f">Técnico<select name="tecnicoId">' + tecOptions(o.tecnicoId) + '</select></label><button class="btn btn-d btn-block">Reasignar</button>') + '</details>';
@@ -1376,13 +1436,21 @@
     var e = eq(o.equipoId);
     var showDiag = o.diagnostico && (ME.rol !== 'cliente' || stIdx(o) >= 4);
     var rc = o.recepcion;
-    return '<div class="stack">' + (rc ? '<section><h3 style="margin-bottom:10px">Recepción en taller</h3><dl class="kv"><dt>Guía de despacho de ingreso</dt><dd>N° ' + esc(rc.guia) + '</dd><dt>Fecha de ingreso</dt><dd>' + fmtD(rc.fecha) + (rc.yaEnTaller ? ' · el equipo ya estaba en taller' : '') + '</dd>' +
+    return '<div class="stack">' + garantiaLinks(o) + (rc ? '<section><h3 style="margin-bottom:10px">Recepción en taller</h3><dl class="kv"><dt>Guía de despacho de ingreso</dt><dd>N° ' + esc(rc.guia) + '</dd><dt>Fecha de ingreso</dt><dd>' + fmtD(rc.fecha) + (rc.yaEnTaller ? ' · el equipo ya estaba en taller' : '') + '</dd>' +
       '<dt>Ingreso por garantía</dt><dd>' + (rc.garantia ? 'Sí' : 'No') + '</dd><dt>Registró</dt><dd>' + esc(user(rc.user).nombre) + '</dd>' +
       (rc.foto ? '<dt>Foto de la guía</dt><dd><div class="thumbs"><figure>' + (rc.foto.data ? '<img src="' + rc.foto.data + '" alt="Foto de la guía de despacho ' + esc(rc.guia) + '">' : '<span class="noimg">Foto</span>') + '<figcaption>' + esc(rc.foto.nombre) + '</figcaption></figure></div></dd>' : '') + '</dl></section>' : '') +
       '<section><h3 style="margin-bottom:10px">' + (rc ? 'Trabajo solicitado' : 'Solicitud') + '</h3><dl class="kv"><dt>Falla o trabajo</dt><dd>' + esc(o.falla) + '</dd><dt>Fecha requerida</dt><dd>' + fmtD(o.fechaRequerida) + '</dd><dt>Orden de compra</dt><dd>' + esc(docNum(o, 'OC') || '—') + '</dd><dt>Adjuntos</dt><dd>' + (o.adjuntos.length ? o.adjuntos.map(esc).join(', ') : '—') + '</dd></dl></section>' +
       '<section><h3 style="margin-bottom:10px">Equipo</h3><dl class="kv"><dt>Equipo</dt><dd>' + eqName(e) + '</dd><dt>Serie</dt><dd>' + esc(serieTxt(e)) + '</dd><dt>Potencia / tensión</dt><dd>' + esc((e.potencia || '—') + ' / ' + (e.tension || '—')) + '</dd><dt>TAG / ubicación</dt><dd>' + esc(tagTxt(e) + ' · ' + (e.ubicacion || '—')) + (e.tagInterno && !isCli() ? ' · <a href="#/etiqueta/' + e.id + '">Etiqueta QR</a>' : '') + '</dd><dt>Historial</dt><dd><a href="#/equipo/' + e.id + '">Ver ' + DB.ots.filter(function (x) { return x.equipoId === e.id; }).length + ' orden(es) de este equipo →</a></dd></dl></section>' +
       (showDiag ? '<section><h3 style="margin-bottom:10px">Diagnóstico</h3><dl class="kv"><dt>Diagnóstico</dt><dd>' + esc(o.diagnostico.texto) + '</dd><dt>Causa probable</dt><dd>' + esc(o.diagnostico.causa || '—') + '</dd><dt>Recomendación</dt><dd>' + esc(o.diagnostico.recomendacion || '—') + '</dd><dt>Registrado por</dt><dd>' + esc(user(o.diagnostico.user).nombre) + ' · ' + fmtDT(o.diagnostico.fecha) + '</dd></dl></section>' : '<section><h3 style="margin-bottom:10px">Diagnóstico</h3><p class="muted small">' + (isCli() ? 'El diagnóstico estará disponible cuando reciba el presupuesto.' : 'Pendiente: el técnico aún no registra el diagnóstico.') + '</p></section>') +
       (stIdx(o) >= 5 && !isCli() ? '<section><h3 style="margin-bottom:10px">Avance</h3><div class="progress" style="margin-bottom:10px"><span style="width:' + o.avance + '%"></span></div>' + avancesList(o) + '</section>' : '') + '</div>';
+  }
+  // Enlaces de garantía (en ambas fichas) y resultado de cierre sin reparación
+  function garantiaLinks(o) {
+    var h = '', x = o.garantiaDe && getOT(o.garantiaDe);
+    if (o.garantiaDe) h += '<div class="note ' + (o.garantiaVigente ? 'ok' : 'warn') + '"><strong>Reingreso por garantía</strong> de la orden ' + (x && canSee(x) ? '<a href="#/ot/' + x.id + '">' + x.id + '</a>' : esc(o.garantiaDe)) + ' · ' + (o.garantiaVigente ? 'garantía vigente al ingreso' : 'garantía vencida al ingreso') + (x && x.garantiaHasta ? ' (hasta el ' + fmtD(x.garantiaHasta) + ')' : '') + '.</div>';
+    if ((o.reingresos || []).length) h += '<div class="note"><strong>Reingresos por garantía:</strong> ' + o.reingresos.map(function (id) { return '<a href="#/ot/' + id + '">' + id + '</a>'; }).join(', ') + '.</div>';
+    if (o.resultado) h += '<div class="note bad"><strong>' + esc(RESULTADOS[o.resultado]) + '.</strong> ' + esc(o.resultadoMotivo || '') + '</div>';
+    return h;
   }
   function avancesList(o) {
     if (!o.avances.length) return '<p class="muted small">Sin avances registrados.</p>';
@@ -1480,12 +1548,15 @@
     var e = eq(o.equipoId), q = o.cotizacion, moneda = q ? q.moneda || 'CLP' : 'CLP', uf = obtenerValorUF(), kw = potKW(e.potencia), ur = ultimaReparacion(o.equipoId, o.id);
     var pl = planta(o.clienteId, o.plantaId), sp = superv(o.clienteId, o.plantaId, o.supervisorId);
     var rows = q ? q.items : [{ desc: 'Mano de obra: ' + svc(o.servicio), cant: 1 }].concat(o.repuestos.filter(function (x) { return x.tipo === 'estimado'; }).map(function (x) { return { desc: x.desc, cant: x.cant }; }));
+    var gx = o.garantiaDe && getOT(o.garantiaDe);
+    if (!q && o.garantiaDe && o.garantiaVigente) rows = [{ desc: 'Reparación en garantía (orden original ' + o.garantiaDe + ')', cant: 1, unit: 0 }].concat(o.repuestos.filter(function (x) { return x.tipo === 'estimado'; }).map(function (x) { return { desc: x.desc, cant: x.cant, unit: 0 }; }));
     var sug = sugerencias(e);
     var sel = function (name, opts, val) { return '<select name="' + name + '">' + opts.map(function (x) { return '<option value="' + x[0] + '"' + (String(x[0]) === String(val) ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select>'; };
     return '<div class="row" style="margin-bottom:10px"><a href="#/ot/' + o.id + '" class="small">← Volver a la orden</a></div>' +
       head((q ? 'Revisar presupuesto · ' : 'Preparar presupuesto · ') + o.id, esc(cli(o.clienteId).nombre) + ' · ' + eqName(e) + ' · ' + esc(svc(o.servicio))) +
       '<form class="form" data-form="cotizar" data-id="' + o.id + '" novalidate><div class="stack" style="gap:18px">' +
       (q && q.respuesta && !q.respuesta.aprobada ? '<div class="note warn">El cliente rechazó el presupuesto anterior: «' + esc(q.respuesta.comentario) + '»</div>' : '') +
+      (o.garantiaDe ? '<div class="note ' + (o.garantiaVigente ? 'ok' : 'warn') + '"><strong>Reingreso por garantía</strong> de la orden <a href="#/ot/' + o.garantiaDe + '">' + o.garantiaDe + '</a>' + (gx ? ' · ' + garantiaTxt(gx) : '') + '. ' + (o.garantiaVigente ? 'El presupuesto se propone en $0; puede modificarlo si la falla no está cubierta.' : 'La garantía no estaba vigente al ingreso: se presupuesta normalmente.') + '</div>' : '') +
       '<section class="panel"><dl class="kv" style="grid-template-columns:200px 1fr"><dt>Equipo</dt><dd>' + eqName(e) + ' · Serie ' + esc(serieTxt(e)) + '</dd><dt>Potencia</dt><dd>' + esc(e.potencia || '—') + (kw != null ? ' → ' + fmtPot(kw) : ' (no se pudo leer; se muestran todos los trabajos del tipo)') + '</dd>' +
       '<dt>Última reparación del equipo</dt><dd>' + (ur ? fmtD(ur.fecha) + ' · <a href="#/ot/' + ur.ot + '">' + ur.ot + '</a>' : 'Sin reparaciones anteriores registradas') + '</dd>' + (o.diagnostico ? '<dt>Diagnóstico</dt><dd>' + esc(o.diagnostico.texto) + '</dd>' : '') + '</dl></section>' +
       '<section class="panel"><h2 style="margin-bottom:12px">Condiciones</h2><div class="fgrid">' +
@@ -1790,6 +1861,29 @@
   }
 
   // ---------- Recepción en taller (jefe)
+  // Informe de salida (separado del informe técnico): resultado, pruebas, checklist, garantía y despacho
+  function salidaOk(o) { return !!o && (stIdx(o) >= 7 || (!isCli() && (stIdx(o) >= 6 || !!o.resultado))) && C.FLOW.indexOf(o.estado) >= 0; }
+  function viewSalida(id) {
+    var o = getOT(id);
+    if (!o || !canSee(o)) return '<div class="empty">Sin acceso. <a href="#/">Volver</a></div>';
+    if (!salidaOk(o)) return '<div class="empty">El informe de salida estará disponible cuando el equipo esté listo para entrega. <a href="#/ot/' + o.id + '">Volver a la orden</a></div>';
+    var e = eq(o.equipoId), c = cli(o.clienteId), d = o.despacho, pl = planta(o.clienteId, o.plantaId);
+    var fin = o.mediciones.filter(function (m) { return m.etapa === 'Final'; });
+    var res = o.resultado ? RESULTADOS[o.resultado] : 'Reparado';
+    var estadoFinal = o.resultado === 'baja' ? 'Sin reparación posible: se devuelve al cliente para su disposición.' : o.resultado === 'devuelto' ? 'Se devuelve en el mismo estado en que ingresó, sin intervención.' : 'Reparado y probado; apto para operar.';
+    var meses = (o.cotizacion && o.cotizacion.garantiaMeses) || 6;
+    return '<div class="row no-print" style="justify-content:space-between;margin-bottom:14px"><a href="#/ot/' + o.id + '" class="small">← Volver a la orden</a><button class="btn btn-p" data-act="print">Imprimir o guardar PDF</button></div>' +
+      '<article class="report"><div class="head"><div><div class="row" style="gap:10px"><span class="brand-mark">' + GEAR + '</span><strong class="report-logo">SERTEACOM</strong></div><p class="small muted" style="margin-top:6px">' + emisoraTxt(o.emisoraId) + '</p></div>' +
+      '<div style="text-align:right"><h1 style="font-size:22px">Informe de salida</h1><p><strong>' + o.id + '</strong></p><p class="small muted">Emitido ' + fmtD(o.fechas.despacho || nowISO()) + '</p></div></div>' +
+      '<h2>Identificación</h2><dl class="kv"><dt>Cliente</dt><dd>' + esc(c.nombre) + ' · RUT ' + esc(c.rut) + '</dd><dt>Planta</dt><dd>' + esc(pl ? pl.nombre : '—') + '</dd><dt>Equipo</dt><dd>' + eqName(e) + '</dd><dt>Serie / TAG</dt><dd>' + esc(serieTxt(e)) + ' / ' + esc(tagTxt(e)) + '</dd><dt>Servicio</dt><dd>' + esc(svc(o.servicio)) + '</dd><dt>Orden de compra</dt><dd>' + esc(docNum(o, 'OC') || '—') + '</dd>' + (o.garantiaDe ? '<dt>Garantía de</dt><dd>Orden ' + esc(o.garantiaDe) + '</dd>' : '') + '</dl>' +
+      '<h2>Resultado</h2><dl class="kv"><dt>Resultado</dt><dd><strong>' + esc(res) + '</strong></dd>' + (o.resultado ? '<dt>Motivo</dt><dd>' + esc(o.resultadoMotivo) + '</dd>' : '') + '<dt>Estado final del equipo</dt><dd>' + estadoFinal + '</dd>' +
+      (o.qa && o.qa.resultado === 'aprobado' && !o.resultado ? '<dt>Control de calidad</dt><dd>Aprobado el ' + fmtD(o.qa.fecha) + '</dd>' : '') + '</dl>' +
+      (o.resultado ? '' : '<h2>Pruebas de salida</h2>' + (fin.length ? '<table><thead><tr><th>Parámetro</th><th>Valor final</th><th>Fecha</th></tr></thead><tbody>' + fin.map(function (m) { return '<tr><td>' + esc(m.param) + '</td><td><strong>' + esc(m.valor + ' ' + m.unidad) + '</strong></td><td>' + fmtD(m.fecha) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">Sin mediciones finales registradas.</p>') +
+        '<h2>Checklist de salida</h2><ul style="padding-left:18px">' + o.checklist.map(function (x) { return '<li>' + (x.ok ? '✓ ' : '✗ ') + esc(x.item) + (x.ok ? '' : ' <span class="muted">(no aplica o pendiente)</span>') + '</li>'; }).join('') + '</ul>') +
+      '<h2>Garantía</h2><p>' + (o.resultado ? 'Sin garantía: el equipo no fue reparado.' : meses + ' meses' + (o.garantiaHasta ? ', vigente hasta el ' + fmtD(o.garantiaHasta) : ' desde la recepción conforme') + '.') + '</p>' +
+      '<h2>Despacho de salida</h2>' + (d ? '<dl class="kv"><dt>Modalidad</dt><dd>' + (d.tipo === 'retiro' ? 'Retiro en taller' : 'Despacho') + '</dd><dt>Dirección</dt><dd>' + esc(d.direccion) + '</dd><dt>Fecha acordada</dt><dd>' + fmtD(d.fechaPropuesta) + '</dd><dt>Guía de despacho de salida</dt><dd>' + esc(d.guia || '—') + '</dd><dt>Transportista</dt><dd>' + esc(d.transportista || '—') + '</dd><dt>Entregado</dt><dd>' + fmtD(d.fechaEntrega) + '</dd></dl>' : '<p class="muted">Pendiente de coordinación con el cliente.</p>') +
+      '<div class="sign"><div>' + esc(user(jefes()[0]).nombre) + '<br><span class="muted">Jefe de operaciones · ' + esc(emisora(o.emisoraId).razon) + '</span></div><div><br><span class="muted">Recibe conforme (nombre, firma y fecha)</span></div></div></article>';
+  }
   function viewRecepcion() {
     var eqs = DB.equipos.map(function (e) { return '<option value="' + e.id + '" data-cli="' + e.clienteId + '" data-planta="' + (e.plantaId || '') + '" hidden>' + eqName(e) + ' · ' + esc(e.sinSerie ? 'Sin serie' : 'Serie ' + e.serie) + ' · TAG ' + esc(tagTxt(e)) + '</option>'; }).join('');
     return head('Recepción en taller', 'Equipos que llegan físicamente sin solicitud previa. Se registra la guía de despacho de ingreso y la orden queda visible para el cliente en su portal.') +
@@ -1798,13 +1892,13 @@
       '<label class="f"><span>N° de guía de despacho <span class="req">*</span></span><input name="guia" required autocomplete="off"></label>' +
       '<label class="f"><span>Fecha de ingreso <span class="req">*</span></span>' + fDate('fechaIngreso', hoy(), { req: true, noFutura: true }) + '</label>' +
       '<label class="f">Foto de la guía<input type="file" name="fotoGuia" accept="image/*" capture="environment" data-thumb></label>' +
-      '<div class="stack" style="gap:6px;align-self:end"><label class="check"><input type="checkbox" name="yaEnTaller"> El equipo ya estaba en taller</label><label class="check"><input type="checkbox" name="garantia"> Ingreso por garantía</label></div></div></fieldset>' +
+      '<div class="stack" style="gap:6px;align-self:end"><label class="check"><input type="checkbox" name="yaEnTaller"> El equipo ya estaba en taller</label></div></div></fieldset>' +
       clientePlantaFields() +
       '<fieldset><legend>Equipo</legend><div class="fgrid"><label class="f full"><span>Equipo <span class="req">*</span></span><select name="equipoId" required data-pickeq><option value="">Seleccione…</option>' + eqs + '<option value="nuevo">+ Registrar un equipo nuevo</option></select><span class="hint">Se muestran los equipos del cliente elegido.</span></label></div>' +
       '<div class="fgrid" data-neweq hidden style="margin-top:14px"><label class="f"><span>Tipo de equipo <span class="req">*</span></span><input name="eTipo" list="tipos"><datalist id="tipos"><option>Bomba sumergible</option><option>Bomba centrífuga</option><option>Motor eléctrico</option><option>Reductor</option><option>Motorreductor</option><option>Ventilador centrífugo</option><option>Generador</option></datalist></label>' +
       '<label class="f">Marca<input name="eMarca"></label><label class="f">Modelo<input name="eModelo"></label>' +
       '<div class="full"><span class="flabel">¿Tiene número de serie legible? <span class="req">*</span></span><div class="radio-cards"><label><input type="radio" name="tieneSerie" value="si" checked data-tieneserie><span><strong>Sí</strong><br><span class="hint">Se registra el número de la placa.</span></span></label><label><input type="radio" name="tieneSerie" value="no" data-tieneserie><span><strong>No</strong><br><span class="hint">Se genera un TAG interno SRT-AAAA-NNNNN y una etiqueta con código QR.</span></span></label></div></div>' +
-      '<label class="f" data-serieinput><span>N° de serie <span class="req">*</span></span><input name="eSerie"></label><label class="f">Potencia<input name="ePot" placeholder="Ej.: 45 kW o 60 HP"></label><label class="f">Tensión<input name="eTen" placeholder="Ej.: 380 V"></label><label class="f">TAG del cliente<input name="eTag"></label><label class="f">Ubicación<input name="eUbi"></label></div></fieldset>' +
+      '<label class="f" data-serieinput><span>N° de serie <span class="req">*</span></span><input name="eSerie"></label><label class="f">Potencia<input name="ePot" placeholder="Ej.: 45 kW o 60 HP"></label><label class="f">Tensión<input name="eTen" placeholder="Ej.: 380 V"></label><label class="f">TAG del cliente<input name="eTag"></label><label class="f">Ubicación<input name="eUbi"></label></div></fieldset>' + garantiaFields() +
       '<fieldset><legend>Trabajo</legend><div class="fgrid"><label class="f"><span>Servicio <span class="req">*</span></span><select name="servicio" required><option value="">Seleccione…</option>' + C.SERVICIOS.map(function (s) { return '<option value="' + s.k + '">' + s.t + '</option>'; }).join('') + '</select></label>' +
       '<label class="f"><span>Criticidad <span class="req">*</span></span><select name="prioridad" required>' + critOpts() + '</select></label>' +
       '<label class="f">Técnico<select name="tecnicoId"><option value="">Asignar después</option>' + tecOptions() + '</select><span class="hint">Con técnico, la orden pasa directo a diagnóstico.</span></label>' +
@@ -1981,6 +2075,7 @@
       case 'nueva': v = viewNew(); t = 'Nueva solicitud'; break;
       case 'ot': v = viewOT(p[1]); t = p[1]; break;
       case 'informe': v = viewReport(p[1]); t = 'Informe ' + p[1]; break;
+      case 'salida': v = viewSalida(p[1]); t = 'Informe de salida ' + (p[1] || ''); break;
       case 'tablero': v = ME.rol === 'jefe' ? viewBoard() : viewHome(); t = 'Tablero'; break;
       case 'equipos': v = viewEquipos(); t = 'Equipos'; break;
       case 'equipo': v = viewEquipo(p[1]); t = 'Equipo'; break;
@@ -2116,8 +2211,10 @@
       o.checklist[i].ok = t.checked; log(o, t.checked ? 'Tarea completada' : 'Tarea desmarcada', o.checklist[i].item); save(); render(); return;
     }
     if (t.hasAttribute('data-pickrol')) { Array.prototype.forEach.call(document.querySelectorAll('[data-rolfield]'), function (el) { el.hidden = el.getAttribute('data-rolfield') !== t.value; }); return; }
+    if (t.hasAttribute('data-garantia')) { var gb = t.form.querySelector('[data-garbox]'); if (gb) gb.hidden = !t.checked; return; }
     if (t.hasAttribute('data-pickeq')) {
       var box = t.form.querySelector('[data-neweq]'); if (box) box.hidden = t.value !== 'nuevo';
+      filtrarOpts(t.form.querySelector('[data-garsel]'), 'data-eq', t.value);
       var op = t.selectedOptions[0], plSel = t.form.querySelector('[data-pickplanta]');
       if (op && op.getAttribute('data-planta') && plSel && !plSel.value) { plSel.value = op.getAttribute('data-planta'); elegirPlanta(t.form); }
       return;
@@ -2125,6 +2222,7 @@
     if (t.hasAttribute('data-pickclient')) {
       filtrarOpts(t.form.querySelector('[data-pickeq]'), 'data-cli', t.value);
       var pe = t.form.querySelector('[data-pickeq]'); if (pe) pe.value = '';
+      filtrarOpts(t.form.querySelector('[data-garsel]'), 'data-eq', '');
       filtrarOpts(t.form.querySelector('[data-pickplanta]'), 'data-cli', t.value);
       elegirPlanta(t.form);
       return;

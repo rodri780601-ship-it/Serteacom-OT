@@ -83,7 +83,7 @@ window.OT_CONF = (function () {
     cat('k14', 'ENS-01', 'Ensayos eléctricos (aislación, índice de polarización, surge)', '', null, null, 'CLP', 120000),
     cat('k15', 'TRA-RM-01', 'Traslado de equipo ida y vuelta (Región Metropolitana)', '', null, null, 'CLP', 95000)
   ];
-  var VERSION = 5;
+  var VERSION = 6;
 
   var DAY = 864e5;
   function ago(d, h) { return new Date(Date.now() - d * DAY + (h || 0) * 36e5).toISOString(); }
@@ -141,7 +141,7 @@ window.OT_CONF = (function () {
         emisoraId: o.em || 'em1', plantaId: equipo(o.e).plantaId, supervisorId: planta(o.c, equipo(o.e).plantaId).supervisores[0].id, docs: docsIni(o.c), adjuntos: o.adj || [], estado: o.estado, tecnicoId: idx >= 1 ? o.t : null, creada: ago(base),
         fechas: { solicitada: ago(base) }, plazoCompromiso: null, diagnostico: null, mediciones: [], repuestos: [], horas: [],
         checklist: (CHECK[o.s] || []).map(function (i) { return { item: i, ok: false }; }), avance: 0, avances: [], fotos: [],
-        cotizacion: null, qa: null, despacho: null, evaluacion: null, mensajes: [], historial: [], garantiaHasta: null, facturaId: null
+        cotizacion: null, qa: null, despacho: null, evaluacion: null, mensajes: [], historial: [], garantiaHasta: null, facturaId: null, garantiaDe: null, reingresos: []
       };
       if (o.rec) {
         ot.origen = 'recepcion';
@@ -170,7 +170,7 @@ window.OT_CONF = (function () {
         ot.cotizacion = { numero: 'PRE-' + ot.id.slice(-4), fecha: ago(d), moneda: o.uf ? 'UF' : 'CLP', valorUF: o.uf ? UF_DEMO : null, fechaUF: o.uf ? ago(d) : null,
           items: o.uf ? [it('MOT-MT-01', 'Rebobinado motor de media tensión de 250 a 1.000 kW', 1, 310), it('ENS-01', 'Ensayos eléctricos (aislación, índice de polarización, surge)', 1, 3.06), it('', 'Rodamiento 6324 C3', 2, 4.5, 10)]
             : [it('', 'Mano de obra de reparación', 1, o.mo || 680000), it('', 'Sello mecánico', 1, 185000, 10), it('', 'Rodamiento 6312', 2, 42000)],
-          plazoDias: o.plazo || 7, garantiaMeses: 6, validez: 15, nota: '', formaPago: o.fp || '30', lugarEntrega: pl.direccion + ', ' + pl.comuna, atencionA: pl.supervisores[0].nombre,
+          plazoDias: o.plazo || 7, garantiaMeses: o.gar || 6, validez: 15, nota: '', formaPago: o.fp || '30', lugarEntrega: pl.direccion + ', ' + pl.comuna, atencionA: pl.supervisores[0].nombre,
           vendedorId: 'u1', emisoraId: ot.emisoraId, cambiosPlazo: [], ultimaReparacion: null };
         H(ot, d, 'u1', 'Presupuesto enviado al cliente', ot.cotizacion.numero + ' · ' + money(total(ot.cotizacion)));
         H(ot, d, 'u1', 'Correo enviado', 'Aviso de presupuesto a ' + uemail(o.k));
@@ -217,11 +217,27 @@ window.OT_CONF = (function () {
       if (idx >= 10) {
         next(); ot.fechas.cerrada = ago(d);
         ot.evaluacion = { nota: o.nota || 5, comentario: o.com || 'Buen servicio, dentro de plazo.', fecha: ago(d) };
-        ot.garantiaHasta = new Date(Date.now() - d * DAY + 182 * DAY).toISOString();
+        ot.garantiaHasta = new Date(Date.now() - d * DAY + (o.gar ? o.gar * 30.4 : 182) * DAY).toISOString();
         H(ot, d, o.k, 'Recepción conforme y cierre', 'Evaluación: ' + ot.evaluacion.nota + '/5');
       }
       (o.msgs || []).forEach(function (m) { ot.mensajes.push({ user: m[0], texto: m[1], interno: !!m[2], fecha: ago(m[3]) }); });
       ots.push(ot);
+      return ot;
+    }
+    // Convierte una OT generada en un cierre sin reparación (sin presupuesto, ejecución ni control de calidad)
+    function sinReparar(ot, tipo, motivo) {
+      var quitar = ['Presupuesto enviado al cliente', 'Correo enviado', 'Presupuesto aprobado por el cliente', 'Avance registrado', 'Trabajo enviado a control de calidad', 'Control de calidad aprobado', 'Cliente notificado: equipo listo para entrega'];
+      ot.historial = ot.historial.filter(function (h) { return quitar.indexOf(h.accion) < 0; });
+      ['aprobacion', 'ejecucion', 'revision'].forEach(function (k) { delete ot.fechas[k]; });
+      ot.cotizacion = null; ot.plazoCompromiso = null; ot.qa = null; ot.avance = 0; ot.avances = []; ot.garantiaHasta = null;
+      ot.checklist.forEach(function (c) { c.ok = false; });
+      ot.repuestos = ot.repuestos.filter(function (r) { return r.tipo === 'estimado'; });
+      ot.mediciones = ot.mediciones.filter(function (m) { return m.etapa === 'Inicial'; });
+      ot.horas = ot.horas.filter(function (h) { return h.nota === 'Diagnóstico'; });
+      ot.fotos = []; if (ot.evaluacion) ot.evaluacion.comentario = 'Equipo recibido para su disposición.';
+      ot.resultado = tipo; ot.resultadoMotivo = motivo; ot.resultadoFecha = ot.fechas.despacho; ot.resultadoUser = 'u1';
+      ot.historial.push({ fecha: ot.fechas.despacho, user: 'u1', accion: tipo === 'baja' ? 'Equipo dado de baja (sin reparación posible)' : 'Equipo devuelto sin reparar', detalle: 'Motivo: ' + motivo + ' · Pasa a coordinación de entrega' });
+      ot.historial.sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
       return ot;
     }
     function equipo(id) { return equipos.filter(function (e) { return e.id === id; })[0]; }
@@ -261,10 +277,12 @@ window.OT_CONF = (function () {
       mk({ c: 'c3', k: 'k3', e: 'e7', s: 'balanceo', estado: 'cerrada', t: 't2', dias: 80, fin: 45, mo: 290000, falla: 'Vibración en ventilador de secado.' }),
       mk({ c: 'c3', k: 'k3', e: 'e8', s: 'motores', estado: 'cerrada', t: 't1', dias: 78, fin: 43, mo: 260000, falla: 'Motorreductor de envasado con ruido.' }),
       mk({ c: 'c1', k: 'k1', e: 'e3', s: 'motores', estado: 'cerrada', t: 't1', dias: 60, fin: 27, falla: 'Motor de estación de bombeo con temperatura alta.' }),
-      mk({ c: 'c3', k: 'k3', e: 'e7', s: 'ventiladores', estado: 'cerrada', t: 't2', dias: 120, fin: 84, falla: 'Cambio de rodamientos del ventilador.' }),
+      mk({ c: 'c3', k: 'k3', e: 'e7', s: 'ventiladores', estado: 'cerrada', t: 't2', dias: 120, fin: 84, gar: 2, falla: 'Cambio de rodamientos del ventilador.' }),
       mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e5', s: 'bombas', estado: 'cerrada', t: 't3', dias: 90, fin: 52, hes: true, falla: 'Mantención preventiva de bomba de drenaje.' }),
       mk({ c: 'c1', k: 'k1', e: 'e2', s: 'bombas', estado: 'cerrada', t: 't3', dias: 40, fin: 12, falla: 'Bomba de pozo 12 con sello dañado.' })
     ];
+    // Orden cerrada sin reparación: el equipo se dio de baja y se devolvió al cliente
+    sinReparar(mk({ c: 'c1', k: 'k1', e: 'e3', s: 'motores', estado: 'cerrada', t: 't1', dias: 30, fin: 8, falla: 'Motor quemado tras inundación de la sala de bombas.' }), 'baja', 'Estator con daño estructural por inundación y núcleo magnético fundido: no es reparable.');
     n = nSig;
 
     // Facturas ficticias: una con 3 órdenes y pago parcial vencida hace más de 90 días, una cedida a factoring, una pagada, etc.

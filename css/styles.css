@@ -320,3 +320,9 @@ legend{font-family:var(--f-tit);font-weight:700;color:var(--navy);padding:0 6px}
 .kpi-btn{font:inherit;text-align:left;cursor:pointer;color:inherit}
 .kpi-btn:hover{background:var(--ground)}
 .kpi-btn.on{outline:2px solid var(--navy);outline-offset:-2px}
+/* Garantía y cierres sin reparación */
+.res-baja,.res-devuelto{background:var(--bad-bg);color:var(--bad)}
+.badge.gar{background:var(--info-bg);color:var(--info)}
+.step.skip .c{background:var(--ground2);border-color:var(--ground2);color:var(--muted)}
+.step.skip::before{background:var(--ground2)}
+.step.skip small{font-style:italic}
