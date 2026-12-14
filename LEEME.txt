@@ -12,6 +12,7 @@ MANUAL DE USO
 El manual detallado para cada perfil está en manual/Manual_de_uso_Serteacom_OT.pdf y se puede abrir
 desde el enlace «Manual de uso (PDF)» de la página de ingreso. Para regenerarlo (capturas y PDF) se
 usa: python manual/herramientas/generar.py  (requiere Microsoft Edge, Pillow y pypdf).
+Nota: el manual todavía no describe las pantallas agregadas en esta versión (ver «Novedades»).
 
 CREDENCIALES DE DEMOSTRACIÓN (correo de cada usuario + contraseña de su perfil)
 - Jefe de operaciones: operaciones@serteacom.cl · Operaciones2026
@@ -30,37 +31,131 @@ USUARIOS Y CONTRASEÑAS
 - Cualquier usuario puede cambiar su contraseña desde «Cambiar contraseña» en el menú.
 
 PERFILES
-- Jefe de operaciones (administrador): panel con indicadores, tablero por etapas, todas las órdenes,
-  asignación y reasignación de técnicos, cotizaciones, control de calidad, coordinación y registro
-  del despacho, clientes, técnicos y bitácora completa.
+- Jefe de operaciones (administrador): panel con indicadores (órdenes, cobranza, no conformidades),
+  tablero por etapas, todas las órdenes, recepción en taller, asignación de técnicos, presupuestos,
+  control de calidad, despacho, facturación y cobranza, no conformidades, informe mensual, clientes,
+  empresas emisoras, maestros, técnicos, usuarios y bitácora completa.
 - Técnico: solo ve sus órdenes. Registra recepción, diagnóstico, tareas, mediciones, repuestos,
-  horas, fotos y avance, y envía el trabajo a control de calidad.
-- Cliente: crea solicitudes, aprueba o rechaza cotizaciones, coordina la entrega, confirma la
-  recepción, evalúa el servicio y ve el historial de cada equipo. Ve un flujo simplificado de 7 etapas:
-  Solicitud → Diagnóstico y cotización → Aprobación → Ejecución → Coordinación → Entrega → Cierre.
-  No ve el porcentaje de avance, las tareas, las horas ni el control de calidad (mientras el equipo
-  está en control de calidad, el cliente lo sigue viendo «En ejecución»).
+  horas, fotos y avance, y envía el trabajo a control de calidad. No ve presupuestos, facturas,
+  cobranza ni no conformidades. Puede imprimir la etiqueta QR de un equipo.
+- Cliente: crea solicitudes, aprueba o rechaza presupuestos (o pide la devolución del equipo sin
+  reparar), registra sus documentos (SOLPED, OC, HES), coordina la entrega, confirma la recepción,
+  evalúa el servicio, ve el historial de cada equipo, el informe de salida y «Mis facturas».
+  Ve un flujo simplificado de 7 etapas:
+  Solicitud → Diagnóstico y presupuesto → Aprobación → Ejecución → Coordinación → Entrega → Cierre.
+  No ve el porcentaje de avance, las tareas, las horas, el control de calidad, costos internos
+  (recargos, vendedor, ajustes de factura, cesión a factoring), no conformidades ni datos o facturas
+  de otros clientes.
 
 FLUJO DE UNA ORDEN
-Nueva solicitud → Asignada → En diagnóstico → Cotización en preparación → Esperando aprobación →
+Nueva solicitud → Asignada → En diagnóstico → Presupuesto en preparación → Esperando aprobación →
 En ejecución → Control de calidad → Lista para entrega → Entrega coordinada → Entregada → Cerrada
 (también: Rechazada o Cancelada; el control de calidad puede devolver el trabajo al técnico).
+- Recepción en taller: el equipo llega con guía de despacho. Con técnico, la orden pasa directo a
+  «En diagnóstico»; sin técnico queda en «Nueva solicitud» marcada «Equipo en taller».
+- Resultado de cierre: además de «Reparado», una orden puede cerrarse «De baja (sin reparación
+  posible)» (jefe, desde diagnóstico o presupuesto) o «Devuelto sin reparar» (cliente o jefe, desde
+  esperando aprobación). Ambas saltan la ejecución y el control de calidad (el avance las muestra
+  como «Omitida»), pasan a «Lista para entrega» y siguen el flujo normal hasta el cierre, sin garantía.
+- Editar datos (documentos, plazo de entrega, maestros, facturas) nunca cambia la etapa de la orden.
+  Todo cambio relevante queda en el historial de la orden y en la bitácora (usuario, fecha, detalle).
+
+NOVEDADES: PANTALLAS NUEVAS (jefe de operaciones, salvo que se indique)
+Operación
+- Recepción en taller: guía de despacho de ingreso (obligatoria, única por cliente), foto de la guía,
+  fecha de ingreso, cliente → planta → supervisor, empresa emisora, criticidad, técnico opcional,
+  «Ingreso por garantía» y «El equipo ya estaba en taller». Si el equipo no tiene número de serie se
+  genera un TAG interno SRT-AAAA-NNNNN y se imprime una etiqueta con código QR.
+- Criticidad: Normal, Alta importancia, Urgente, Emergencia; con texto en listados, tablero y ficha,
+  y filtro por criticidad en «Órdenes de trabajo» (también para técnico y cliente, en sus órdenes).
+- Documentos pendientes: órdenes a las que les falta un documento que su cliente exige para facturar.
+- Pestaña «Documentos» de cada orden (jefe y cliente): SOLPED, OC, HES y TAG con número, fecha y adjunto.
+- No conformidades: listado con filtros (estado, vencidas, origen, tipo) y ficha con causa raíz,
+  acción, responsable, fechas y verificación. No se puede marcar «Cumplida» si falta algo. Al devolver
+  un trabajo desde control de calidad se registra una no conformidad automáticamente.
+Presupuesto y entrega
+- Presupuesto (PRE-xxxx) en UF o pesos, con sugerencias del catálogo según tipo y potencia del equipo,
+  recargos, forma de pago, plazo y última reparación del equipo. Vista imprimible con los datos de la
+  empresa emisora. «Cambiar plazo de entrega» exige motivo y avisa al cliente.
+- Informe de salida (separado del informe técnico): resultado, pruebas finales, checklist, garantía y
+  guía de despacho. El cliente lo ve desde «Lista para entrega».
+- Garantía: al ingresar un equipo «por garantía» se elige la orden original del mismo equipo; se
+  muestra si la garantía está vigente o vencida y, si está vigente, el presupuesto propone $0. Ambas
+  órdenes quedan enlazadas.
+Comercial
+- Facturas: una factura agrupa una o más órdenes entregadas del mismo cliente y empresa emisora.
+  Número único por emisora, neto editable con motivo, IVA 19 %, vencimiento según forma de pago.
+  Se bloquea si falta un documento exigido (salvo excepción autorizada con motivo). Desde la ficha:
+  registrar pagos (nunca más que el saldo), ceder a factoring o anular (libera las órdenes).
+- Cuentas por cobrar: una fila por factura, con tramos (por vencer, 1–30, 31–60, 61–90, más de 90
+  días), totales por tramo y por cliente, filtros y exportación a CSV.
+- Catálogo de trabajos: trabajos tipo con precio en UF o pesos por tipo de equipo y potencia.
+- Informe mensual de control: órdenes entregadas en el mes (según la fecha real de entrega), con
+  presupuesto aprobado, OC, HES, factura, estado de pago y saldo; filtro por empresa emisora,
+  totales (una factura con varias órdenes se suma una sola vez) y exportación a CSV para Excel.
+- Cliente: «Mis facturas» muestra solo sus facturas (sin ajustes internos ni factoring).
+Gestión
+- Clientes: RUT obligatorio y único; ficha con plantas, supervisores y documentos exigidos para facturar.
+- Empresas emisoras: razones sociales de Serteacom que emiten órdenes, presupuestos y facturas.
+- Maestros: tipos de equipo, marcas y proveedores. No se aceptan nombres repetidos (se comparan sin
+  mayúsculas, tildes ni espacios dobles). Renombrar un tipo o marca actualiza los equipos y el
+  catálogo. Los formularios usan estas listas; con «Otro…» se agrega un valor nuevo, y si lo escrito
+  ya existe se usa el registro existente con un aviso.
+- Ninguna tabla muestra más de 50 filas: las más largas se paginan.
+
+VALIDACIONES
+- RUT chileno con dígito verificador (con o sin puntos, DV «K»), en clientes, emisoras, proveedores
+  y factoring. Se guarda con formato 76.123.456-0.
+- Fechas con calendario (año entre 2015 y el próximo año). Las fechas de ingreso, emisión, pagos y
+  documentos no pueden ser futuras.
+- Montos en pesos enteros y no negativos (sin límite práctico de tamaño), con formato chileno
+  (1.234.567). Valor de la UF entre 30.000 y 60.000.
 
 PRUEBA SUGERIDA
-1. Entra como Andrea Soto (cliente) y crea una solicitud nueva.
-2. Cambia a Patricio Rojas (jefe) y asígnala a un técnico.
-3. Entra como ese técnico: recepción, mediciones, repuesto y diagnóstico.
-4. Jefe: prepara y envía la cotización. Cliente: apruébala.
-5. Técnico: marca tareas, sube una foto, registra 100% y envía a control de calidad.
-6. Jefe: aprueba el control de calidad (el cliente recibe el aviso).
-7. Cliente: coordina la entrega. Jefe: registra el despacho. Cliente: confirma y evalúa.
-8. Como jefe, revisa la pestaña «Trazabilidad» (solo la ve el jefe de operaciones), el informe
-   técnico imprimible y la Bitácora.
+Usa «Restablecer datos» (abajo a la izquierda) antes de empezar.
+1. Recepción de un equipo sin serie. Entra como Patricio Rojas (jefe) → «Recepción en taller».
+   Guía N° GD-5001, fecha de hoy, cliente Sanitaria Pehuén S.A., planta y supervisor, emisora
+   «Serteacom Servicios Industriales SpA», servicio de bombas, «Registrar un equipo nuevo»: tipo «Bomba
+   sumergible» (prueba también «Otro…» escribiendo «bomba  SUMERGIBLE»: se usa la existente con un
+   aviso), potencia 45 kW, «¿Tiene número de serie?» → No, técnico Luis Contreras.
+   Se crea la orden en «En diagnóstico» y se muestra la etiqueta con TAG SRT y código QR.
+   Prueba también una guía repetida, una fecha futura o de 2014: el sistema no las acepta.
+2. Diagnóstico: entra como Luis Contreras (técnico), abre la orden y registra el diagnóstico.
+3. Presupuesto en UF: como jefe, «Preparar presupuesto»: moneda UF, valor UF (prueba 25.000: se
+   rechaza), agrega trabajos sugeridos del catálogo, revisa totales y envía. Abre la vista imprimible.
+4. Aprobación: entra como Andrea Soto (cliente), revisa el presupuesto y apruébalo indicando un N° de
+   OC (queda registrada en la pestaña «Documentos»; Sanitaria Pehuén exige OC para facturar).
+5. Ejecución: como Luis Contreras, marca tareas, registra mediciones finales, avance 100 % y envía a
+   control de calidad.
+6. Control de calidad: como jefe, apruébalo (o devuélvelo una vez para ver la no conformidad creada).
+7. Informe de salida: en la orden, botón «Informe de salida» (el cliente también lo ve).
+8. Despacho: cliente coordina la entrega; jefe registra el despacho con guía de salida; cliente
+   confirma la recepción y evalúa (la orden queda Cerrada).
+9. Factura con 2 órdenes: como jefe, «Facturas» → «Nueva factura»: emisora Serteacom Servicios
+   Industriales SpA, cliente Sanitaria Pehuén; marca la orden nueva y OT-2026-0132. Prueba repetir un número
+   de factura existente de la misma emisora (2001): se rechaza. Emite la factura.
+10. Pago parcial: en la ficha de la factura registra un pago menor al total (prueba un monto mayor al
+    saldo: se rechaza). En «Cuentas por cobrar» la factura aparece una sola vez, con su saldo.
+11. Pago total: registra el saldo restante; la factura queda «Pagada» y sale de cuentas por cobrar.
+    Como Andrea Soto revisa «Mis facturas»: solo ve las de su empresa.
+12. Reingreso por garantía: como jefe, «Recepción en taller» del mismo equipo (búscalo en la lista
+    del cliente), marca «Ingreso por garantía» y elige la orden original: se muestra «Garantía vigente
+    hasta …». El presupuesto propone $0 y ambas órdenes muestran el enlace de garantía.
+13. Revisa «Informe mensual» (mes actual y agosto de 2026, con la factura N° 1001 de 3 órdenes),
+    «No conformidades», «Maestros», la pestaña «Trazabilidad» y la «Bitácora».
 
 DATOS
 Todo se guarda en el navegador (localStorage). «Restablecer datos» vuelve al estado inicial.
-Empresas, personas, equipos y montos son ficticios. Los correos se simulan: quedan registrados en
+Al abrir una versión nueva, los datos guardados se actualizan automáticamente (versión del esquema 8)
+sin perder órdenes, usuarios ni contraseñas.
+Empresas, personas, RUT, equipos y montos son ficticios. Los correos se simulan: quedan registrados en
 la trazabilidad de cada orden, pero no se envían.
+Adjuntos: por el límite de espacio del navegador, las imágenes se guardan reducidas (miniatura) y de
+los PDF solo se guarda el nombre del archivo.
+Código QR: la etiqueta apunta a la ficha del equipo en este sistema. Desde otro dispositivo (por
+ejemplo, un celular) el enlace solo funcionará cuando el sistema esté publicado en un servidor; abierto
+con doble clic, la ficha existe solo en este computador.
 
 ARCHIVOS
-index.html · css/styles.css · js/data.js (catálogos y datos de ejemplo) · js/app.js (lógica y vistas)
+index.html · css/styles.css · js/data.js (catálogos y datos de ejemplo) · js/qr.js (generador de
+códigos QR, sin librerías) · js/app.js (lógica y vistas)
