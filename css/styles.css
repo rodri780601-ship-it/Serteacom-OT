@@ -311,3 +311,12 @@ legend{font-family:var(--f-tit);font-weight:700;color:var(--navy);padding:0 6px}
 .qtot{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px 22px;margin-top:12px;font-size:15px}
 .qtot strong{font-size:17px}
 .bad-txt{color:var(--bad)}
+/* Facturación y cobranza */
+.fa-emitida{background:var(--info-bg);color:var(--info)}
+.fa-parcial{background:var(--warn-bg);color:var(--warn)}
+.fa-pagada{background:var(--ok-bg);color:var(--ok)}
+.fa-factoring{background:var(--ground2);color:var(--ink)}
+.fa-anulada,.fa-vencida{background:var(--bad-bg);color:var(--bad)}
+.kpi-btn{font:inherit;text-align:left;cursor:pointer;color:inherit}
+.kpi-btn:hover{background:var(--ground)}
+.kpi-btn.on{outline:2px solid var(--navy);outline-offset:-2px}

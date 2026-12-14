@@ -157,6 +157,31 @@
     return { valor: DB.valorUF.valor, fecha: DB.valorUF.fecha, fuente: 'Ingresado por ' + user(DB.valorUF.user).nombre };
   }
 
+  // ------------------------------------------------------------ facturación y cobranza
+  // Una factura agrupa 1 o más OT del mismo cliente y empresa emisora; su número es único por emisora
+  var TRAMOS = [['porvencer', 'Por vencer'], ['1-30', '1 a 30 días'], ['31-60', '31 a 60 días'], ['61-90', '61 a 90 días'], ['90+', 'Más de 90 días']];
+  function pagado(fa) { return fa.pagos.reduce(function (a, p) { return a + p.monto; }, 0); }
+  function saldo(fa) { return fa.estado === 'anulada' ? 0 : Math.max(0, fa.total - pagado(fa)); }
+  function estadoFac(fa) { if (fa.anulacion) return 'anulada'; if (fa.factoring) return 'factoring'; var p = pagado(fa); return p >= fa.total ? 'pagada' : p > 0 ? 'parcial' : 'emitida'; }
+  // El cliente no ve la cesión a factoring (dato interno)
+  function estadoCli(fa) { if (fa.estado !== 'factoring') return fa.estado; var p = pagado(fa); return p >= fa.total ? 'pagada' : p > 0 ? 'parcial' : 'emitida'; }
+  function facDe(o) { var fa = o && o.facturaId && byId(DB.facturas, o.facturaId); return fa && fa.estado !== 'anulada' ? fa : null; }
+  // Días desde el vencimiento (negativo = faltan días para vencer)
+  function diasVencida(fa) { return Math.round((new Date(hoy() + 'T12:00') - new Date(isoDia(fa.vence) + 'T12:00')) / DAY); }
+  function tramo(fa) { var d = diasVencida(fa); return d <= 0 ? 'porvencer' : d <= 30 ? '1-30' : d <= 60 ? '31-60' : d <= 90 ? '61-90' : '90+'; }
+  function tramoTxt(k) { return (TRAMOS.filter(function (t) { return t[0] === k; })[0] || ['', ''])[1]; }
+  // Cuentas por cobrar: saldo > 0, sin anuladas ni cedidas a factoring
+  function porCobrar() { return DB.facturas.filter(function (fa) { return fa.estado !== 'anulada' && fa.estado !== 'factoring' && saldo(fa) > 0; }); }
+  // OT que se pueden facturar: entregadas o cerradas, con presupuesto aprobado y sin factura vigente
+  function facturables(cid, em) {
+    return DB.ots.filter(function (o) {
+      return ['entregada', 'cerrada'].indexOf(o.estado) >= 0 && !o.resultado && o.cotizacion && o.cotizacion.respuesta && o.cotizacion.respuesta.aprobada && !facDe(o) && (!cid || o.clienteId === cid) && (!em || o.emisoraId === em);
+    });
+  }
+  function sigNumero(em) { return DB.facturas.filter(function (fa) { return fa.emisoraId === em; }).reduce(function (a, fa) { return Math.max(a, fa.numero); }, 0) + 1; }
+  function facVisibles() { return ME.rol === 'jefe' ? DB.facturas : isCli() ? DB.facturas.filter(function (fa) { return fa.clienteId === ME.clienteId; }) : []; }
+  function sumaSaldo(l) { return l.reduce(function (a, fa) { return a + saldo(fa); }, 0); }
+
   // ------------------------------------------------------------ paginación (ninguna tabla muestra más de 50 filas)
   var PG = 50, TBL = 0;
   function paged(list, key) {
@@ -264,6 +289,11 @@
       if (q.atencionA === undefined) q.atencionA = '';
       if (q.ultimaReparacion === undefined) q.ultimaReparacion = null;
     });
+  };
+
+  MIG[4] = function (d) { // v4 → v5: facturación y cobranza
+    d.facturas = d.facturas || [];
+    d.ots.forEach(function (o) { if (o.facturaId === undefined) o.facturaId = null; });
   };
 
   function load() {
@@ -647,6 +677,95 @@
       UI.editCat = null;
       return 'Catálogo actualizado.';
     },
+    // Factura: 1 documento para 1 o más OT del mismo cliente y empresa emisora
+    factura: function (o, f, form) {
+      var em = byId(DB.emisoras, f.emisoraId), c = byId(DB.clientes, f.clienteId);
+      if (!em) return 'Seleccione la empresa emisora.';
+      if (!c) return 'Seleccione el cliente.';
+      var ids = Array.prototype.filter.call(form.querySelectorAll('[data-facot]'), function (x) { return x.checked; }).map(function (x) { return x.value; });
+      if (!ids.length) return 'Seleccione al menos una orden para facturar.';
+      var ok = facturables(c.id, em.id), ots = ids.map(getOT);
+      var malas = ids.filter(function (id, i) { return ok.indexOf(ots[i]) < 0; });
+      if (malas.length) return err('Elija otras órdenes: ' + malas.join(', ') + ' no se puede(n) facturar (deben estar entregadas, ser del mismo cliente y empresa emisora, con presupuesto aprobado y sin factura vigente).');
+      if (!/^\d{1,10}$/.test(f.numero) || +f.numero < 1) return 'Indique el número de factura como entero positivo.';
+      var num = +f.numero, dup = DB.facturas.filter(function (x) { return x.emisoraId === em.id && x.numero === num; })[0];
+      if (dup) return err('Indique otro número: la factura N° ' + num + ' de ' + em.razon + ' ya existe (' + C.FAC_EST[dup.estado].toLowerCase() + '). Los números no se repiten ni se reutilizan.');
+      var e = fechaErr(f.fecha, 'la fecha de emisión', true); if (e) return err(e);
+      if (!formaPago(f.formaPago).k) return 'Seleccione la forma de pago.';
+      var calc = ots.reduce(function (a, x) { return a + neto(x.cotizacion); }, 0);
+      e = montoErr(f.neto, 'el neto'); if (e) return err(e);
+      var nt = monto(f.neto);
+      if (nt <= 0) return 'Indique un neto mayor que cero.';
+      if (nt !== calc && !f.motivoAjuste) return 'Indique el motivo del ajuste: el neto (' + money(nt) + ') difiere de la suma de los presupuestos aprobados (' + money(calc) + ').';
+      var falta = []; ots.forEach(function (x) { docsFaltan(x).forEach(function (k) { falta.push(x.id + ': ' + k); }); });
+      if (falta.length && !f.excepcion) return err('Registre los documentos faltantes antes de facturar: ' + c.nombre + ' exige ' + (c.docsExigidos || []).join(' y ') + ' y falta ' + falta.join('; ') + '. Si corresponde, autorice una excepción con motivo.');
+      if (falta.length && !f.motivoExcepcion) return 'Indique el motivo de la excepción por documentos faltantes.';
+      var iva = Math.round(nt * IVA), fe = diaISO(f.fecha);
+      var fa = { id: 'fa' + Date.now(), numero: num, emisoraId: em.id, clienteId: c.id, otIds: ids, fecha: fe, neto: nt, netoOriginal: calc, ajusteMotivo: nt !== calc ? f.motivoAjuste : '', iva: iva, total: nt + iva,
+        formaPago: f.formaPago, vence: new Date(new Date(fe).getTime() + formaPago(f.formaPago).dias * DAY).toISOString(), oc: f.oc || '', hes: f.hes || '', estado: 'emitida', factoring: null, anulacion: null, pagos: [],
+        excepcionDocs: falta.length ? { motivo: f.motivoExcepcion, faltan: falta, user: ME.id, fecha: nowISO() } : null, user: ME.id, creada: nowISO() };
+      DB.facturas.push(fa);
+      var det = 'Factura N° ' + num + ' de ' + em.razon + ' · Neto ' + money(nt) + ' · Total ' + money(fa.total) + ' · Vence ' + fmtD(fa.vence) + (ids.length > 1 ? ' · incluye ' + ids.join(', ') : '');
+      ots.forEach(function (x) {
+        x.facturaId = fa.id;
+        log(x, 'Factura emitida', det);
+        if (fa.ajusteMotivo) log(x, 'Neto de factura ajustado', money(calc) + ' → ' + money(nt) + ' · Motivo: ' + fa.ajusteMotivo);
+        if (fa.excepcionDocs) log(x, 'Excepción por documentos faltantes', falta.join('; ') + ' · Motivo: ' + f.motivoExcepcion);
+      });
+      logG('Factura emitida', det + (fa.ajusteMotivo ? ' · Ajuste: ' + fa.ajusteMotivo : '') + (fa.excepcionDocs ? ' · Excepción por documentos: ' + f.motivoExcepcion : ''));
+      notify(clientUsers(c.id), null, 'Nueva factura N° ' + num + ' de ' + em.razon + ' por ' + money(fa.total));
+      UI.fac = null;
+      location.hash = '#/factura/' + fa.id;
+      return 'Factura N° ' + num + ' emitida.';
+    },
+    pago: function (o, f, form) {
+      var fa = byId(DB.facturas, form.getAttribute('data-fid'));
+      if (!fa) return 'Elija una factura.';
+      if (fa.estado === 'anulada') return 'Elija una factura vigente: esta está anulada.';
+      if (fa.estado === 'factoring') return 'Elija otra factura: esta fue cedida a factoring y la cobra la empresa de factoring.';
+      var s = saldo(fa);
+      if (s <= 0) return 'Elija otra factura: esta no tiene saldo pendiente.';
+      var e = montoErr(f.monto, 'el monto del pago'); if (e) return err(e);
+      var m = monto(f.monto);
+      if (m <= 0) return 'Indique un monto mayor que cero.';
+      if (m > s) return err('Indique un monto menor o igual al saldo (' + money(s) + '): no se puede pagar más de lo adeudado.');
+      e = fechaErr(f.fecha, 'la fecha del pago', true); if (e) return err(e);
+      if (f.fecha < isoDia(fa.fecha)) return 'Indique una fecha de pago igual o posterior a la emisión (' + fmtD(fa.fecha) + ').';
+      if (C.MEDIOS_PAGO.indexOf(f.medio) < 0) return 'Seleccione el medio de pago.';
+      fa.pagos.push({ fecha: diaISO(f.fecha), monto: m, medio: f.medio, ref: f.ref || '', user: ME.id, registrado: nowISO() });
+      fa.estado = estadoFac(fa);
+      var det = 'Factura N° ' + fa.numero + ' · ' + money(m) + ' · ' + f.medio + (f.ref ? ' ' + f.ref : '') + ' · Saldo ' + money(saldo(fa));
+      fa.otIds.forEach(function (id) { var x = getOT(id); if (x) log(x, 'Pago registrado', det); });
+      logG('Pago registrado', det);
+      return fa.estado === 'pagada' ? 'Pago registrado. La factura quedó pagada.' : 'Pago registrado. Saldo: ' + money(saldo(fa)) + '.';
+    },
+    factoring: function (o, f, form) {
+      var fa = byId(DB.facturas, form.getAttribute('data-fid'));
+      if (!fa || fa.estado === 'anulada' || fa.estado === 'factoring' || saldo(fa) <= 0) return 'Elija una factura vigente, con saldo y no cedida.';
+      if (!f.empresa) return 'Indique la empresa de factoring.';
+      var e = rutErr(f.rut, 'de la empresa de factoring'); if (e) return err(e);
+      e = fechaErr(f.fecha, 'la fecha de cesión', true); if (e) return err(e);
+      if (f.fecha < isoDia(fa.fecha)) return 'Indique una fecha de cesión igual o posterior a la emisión (' + fmtD(fa.fecha) + ').';
+      fa.factoring = { empresa: f.empresa, rut: rutFmt(f.rut), fecha: diaISO(f.fecha), user: ME.id };
+      fa.estado = estadoFac(fa);
+      var det = 'Factura N° ' + fa.numero + ' · ' + f.empresa + ' (RUT ' + rutFmt(f.rut) + ') · ' + fmtD(fa.factoring.fecha);
+      fa.otIds.forEach(function (id) { var x = getOT(id); if (x) log(x, 'Factura cedida a factoring', det); });
+      logG('Factura cedida a factoring', det);
+      return 'Factura cedida a factoring. Sale de cuentas por cobrar.';
+    },
+    anularFactura: function (o, f, form) {
+      var fa = byId(DB.facturas, form.getAttribute('data-fid'));
+      if (!fa || fa.estado === 'anulada') return 'Elija una factura vigente.';
+      if (fa.pagos.length) return 'Elija otra acción: la factura tiene pagos registrados y no se puede anular.';
+      if (fa.estado === 'factoring') return 'Elija otra acción: la factura está cedida a factoring.';
+      if (!f.motivo) return 'Indique el motivo de la anulación.';
+      fa.anulacion = { motivo: f.motivo, fecha: nowISO(), user: ME.id };
+      fa.estado = 'anulada';
+      var det = 'Factura N° ' + fa.numero + ' de ' + emisora(fa.emisoraId).razon + ' · Motivo: ' + f.motivo + ' · La orden queda libre para volver a facturarse';
+      fa.otIds.forEach(function (id) { var x = getOT(id); if (x) log(x, 'Factura anulada', det); });
+      logG('Factura anulada', det);
+      return 'Factura anulada. Sus órdenes pueden volver a facturarse.';
+    },
     reaviso: function (o) {
       notify(clientUsers(o.clienteId), o, 'Recordatorio: su equipo de ' + o.id + ' está listo para entrega.');
       mail(o, clientUsers(o.clienteId), 'Recordatorio de entrega');
@@ -803,7 +922,7 @@
 
   // Formularios que solo puede enviar el jefe de operaciones (se comprueba también al guardar, no solo al mostrar)
   var ST_PLAZO = ['ejecucion', 'revision', 'despacho', 'coordinado'];
-  var SOLO_JEFE = ['plazo', 'catalogo', 'recepcionTaller', 'asignar', 'reasignar', 'rechazar', 'cotizar', 'aprobarQA', 'devolverQA', 'reaviso', 'despachar', 'cliente', 'clienteDatos', 'planta', 'supervisor', 'emisora', 'usuario'];
+  var SOLO_JEFE = ['factura', 'pago', 'factoring', 'anularFactura', 'plazo', 'catalogo', 'recepcionTaller', 'asignar', 'reasignar', 'rechazar', 'cotizar', 'aprobarQA', 'devolverQA', 'reaviso', 'despachar', 'cliente', 'clienteDatos', 'planta', 'supervisor', 'emisora', 'usuario'];
   function runForm(form) {
     var name = form.getAttribute('data-form'), o = getOT(form.getAttribute('data-id'));
     var f = {};
@@ -954,10 +1073,10 @@
   function navItems() {
     var mine = visibleOTs(), act = mine.filter(active).length, turn = mine.filter(myTurn).length;
     if (ME.rol === 'jefe') return [['Operación'], ['#/', 'Panel', turn], ['#/tablero', 'Tablero'], ['#/ordenes', 'Órdenes de trabajo', act], ['#/nueva', 'Nueva orden'], ['#/recepcion', 'Recepción en taller'], ['#/documentos', 'Documentos pendientes', docsPend().length],
-      ['Comercial'], ['#/catalogo', 'Catálogo de trabajos'],
+      ['Comercial'], ['#/facturas', 'Facturas'], ['#/cobranza', 'Cuentas por cobrar', porCobrar().filter(function (fa) { return diasVencida(fa) > 0; }).length], ['#/catalogo', 'Catálogo de trabajos'],
       ['Gestión'], ['#/equipos', 'Equipos'], ['#/clientes', 'Clientes'], ['#/emisoras', 'Empresas emisoras'], ['#/tecnicos', 'Técnicos'], ['#/usuarios', 'Usuarios y accesos'], ['#/bitacora', 'Bitácora'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
     if (ME.rol === 'tecnico') return [['Mi trabajo'], ['#/', 'Mis trabajos', turn], ['#/ordenes', 'Todas mis órdenes', act], ['#/equipos', 'Historial de equipos'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
-    return [['Mi cuenta'], ['#/', 'Inicio', turn], ['#/ordenes', 'Mis solicitudes', act], ['#/nueva', 'Nueva solicitud'], ['#/equipos', 'Mis equipos'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
+    return [['Mi cuenta'], ['#/', 'Inicio', turn], ['#/ordenes', 'Mis solicitudes', act], ['#/nueva', 'Nueva solicitud'], ['#/equipos', 'Mis equipos'], ['#/facturas', 'Mis facturas'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
   }
 
   function layout(inner) {
@@ -986,6 +1105,18 @@
   }
 
   // ---------- Panel
+  // Indicadores de cobranza del panel del jefe
+  function panelCobranza() {
+    var pc = porCobrar(), venc = pc.filter(function (fa) { return diasVencida(fa) > 0; }), prox = pc.filter(function (fa) { var d = diasVencida(fa); return d <= 0 && d >= -10; }).sort(function (a, b) { return a.vence < b.vence ? -1 : 1; });
+    var sinFac = facturables();
+    return '<div class="grid" style="--min:180px;margin-bottom:18px">' + kpi(money(sumaSaldo(pc)), 'Monto por cobrar') + kpi(money(sumaSaldo(venc)), 'Monto vencido · ' + venc.length + ' factura(s)', venc.length ? 'bad' : 'ok') +
+      kpi(prox.length, 'Facturas que vencen en los próximos 10 días', 'or') + kpi(sinFac.length, 'Órdenes entregadas sin facturar', sinFac.length ? 'or' : 'ok') + '</div>' +
+      (prox.length ? '<section class="panel" style="margin-bottom:18px"><div class="panel-head"><h2>Facturas que vencen en los próximos 10 días</h2><a href="#/cobranza" class="small">Cuentas por cobrar →</a></div><div class="table-wrap"><table><thead><tr><th>N°</th><th>Cliente</th><th>Empresa emisora</th><th>Vencimiento</th><th style="text-align:right">Saldo</th></tr></thead><tbody>' + prox.map(function (fa) {
+        return '<tr class="click" data-href="#/factura/' + fa.id + '" tabindex="0"><td><strong>' + fa.numero + '</strong></td><td>' + esc(cli(fa.clienteId).nombre) + '</td><td>' + esc(emisora(fa.emisoraId).razon) + '</td><td>' + venceTxt(fa) + '</td><td style="text-align:right">' + money(saldo(fa)) + '</td></tr>';
+      }).join('') + '</tbody></table></div></section>' : '') +
+      (sinFac.length ? '<section class="panel" style="margin-bottom:18px"><div class="panel-head"><h2>Órdenes entregadas sin facturar (' + sinFac.length + ')</h2><a href="#/facturar" class="small">Nueva factura →</a></div>' + otTable(sinFac) + '</section>' : '');
+  }
+
   function viewHome() {
     var list = visibleOTs(), act = list.filter(active), turn = list.filter(myTurn);
     if (ME.rol === 'jefe') {
@@ -1002,6 +1133,7 @@
         '<div class="grid" style="--min:180px;margin-bottom:18px">' + kpi(act.length, 'Órdenes activas') + kpi(list.filter(function (o) { return o.estado === 'solicitada'; }).length, 'Solicitudes nuevas sin asignar', 'or') +
         kpi(risk.length, 'Órdenes en riesgo de plazo', risk.length ? 'bad' : 'ok') + kpi(cycle ? cycle.toFixed(1) + ' d' : '—', 'Tiempo promedio de ciclo (cerradas)') +
         kpi(withSla.length ? Math.round(okSla * 100 / withSla.length) + '%' : '—', 'Cumplimiento de plazo', 'ok') + '</div>' +
+        panelCobranza() +
         '<section class="panel" style="margin-bottom:18px"><div class="panel-head"><h2>Requieren su acción (' + turn.length + ')</h2></div>' + otTable(turn, { empty: 'Nada pendiente. Buen trabajo.' }) + '</section>' +
         '<section class="panel" style="margin-bottom:18px"><div class="panel-head"><h2>Órdenes en riesgo de plazo</h2></div>' + otTable(risk, { empty: 'Ninguna orden en riesgo.' }) + '</section>' +
         '<div class="grid" style="--min:340px"><section class="panel"><h2 style="margin-bottom:14px">Carga por técnico</h2><div class="stack" style="gap:10px">' + tecs.map(function (t) {
@@ -1149,7 +1281,7 @@
       '<span style="margin-left:auto" class="row">' + (report ? '<a class="btn btn-o btn-sm" href="#/informe/' + o.id + '">Informe técnico</a>' : '') + '</span></div>' +
       '<dl class="meta"><div><dt>Cliente</dt><dd>' + esc(c.nombre) + '</dd></div><div><dt>Planta</dt><dd>' + esc(pl ? pl.nombre : '—') + '</dd></div><div><dt>Supervisor</dt><dd>' + esc(sp ? sp.nombre : '—') + '</dd></div><div><dt>Empresa emisora</dt><dd>' + esc(emisora(o.emisoraId).razon) + '</dd></div><div><dt>Equipo</dt><dd><a href="#/equipo/' + e.id + '">' + eqName(e) + '</a></dd></div><div><dt>Serie / TAG</dt><dd>' + esc(e.serie || '—') + ' / ' + esc(e.tag || '—') + '</dd></div>' +
       '<div><dt>Servicio</dt><dd>' + esc(svc(o.servicio)) + '</dd></div><div><dt>Modalidad</dt><dd>' + (o.modalidad === 'taller' ? 'En taller' : 'En terreno') + '</dd></div><div><dt>Técnico</dt><dd>' + (o.tecnicoId ? esc(user(o.tecnicoId).nombre) : 'Sin asignar') + '</dd></div>' +
-      '<div><dt>Creada</dt><dd>' + fmtD(o.creada) + '</dd></div><div><dt>Plazo comprometido</dt><dd>' + fmtD(o.plazoCompromiso) + '</dd></div></dl>' + stepper(o) + '</section>' +
+      '<div><dt>Creada</dt><dd>' + fmtD(o.creada) + '</dd></div><div><dt>Plazo comprometido</dt><dd>' + fmtD(o.plazoCompromiso) + '</dd></div>' + (facDe(o) && ME.rol !== 'tecnico' ? '<div><dt>Factura</dt><dd><a href="#/factura/' + facDe(o).id + '">N° ' + facDe(o).numero + '</a> · ' + facBadge(facDe(o)) + '</dd></div>' : '') + '</dl>' + stepper(o) + '</section>' +
       '<div class="cols"><div class="panel"><div class="tabs" role="tablist">' + tabs.map(function (t) { return '<button role="tab" aria-selected="' + (t[0] === tab) + '" class="' + (t[0] === tab ? 'on' : '') + '" data-tab="' + t[0] + '" data-id="' + o.id + '">' + t[1] + '</button>'; }).join('') + '</div>' +
       '<div role="tabpanel">' + ({ resumen: tabResumen, trabajo: tabTrabajo, cotizacion: tabCot, documentos: tabDocs, entrega: tabEntrega, mensajes: tabMsgs, historial: tabHist })[tab](o) + '</div></div>' +
       '<aside class="stack">' + actionPanel(o) + sideInfo(o) + '</aside></div>';
@@ -1234,6 +1366,7 @@
       h = '<div class="note ok"><strong>Orden cerrada</strong> el ' + fmtD(o.fechas.cerrada) + '.' + (o.garantiaHasta ? '<br>Garantía vigente hasta el ' + fmtD(o.garantiaHasta) + '.' : '') + (o.evaluacion && o.evaluacion.nota ? '<br>Evaluación del cliente: ' + o.evaluacion.nota + '/5' : '') + '</div>';
       if (r === 'cliente') h += '<a class="btn btn-o" href="#/nueva">Solicitar un nuevo trabajo</a>';
     } else h = '<div class="note bad">Orden ' + C.ST[st].l.toLowerCase() + '.</div>';
+    if (r === 'jefe' && facturables(o.clienteId, o.emisoraId).indexOf(o) >= 0) h += '<section class="panel"><h2 style="font-size:16px;margin-bottom:8px">Facturación</h2><p class="small">' + (docsFaltan(o).length ? 'Falta ' + docsFaltan(o).join(' y ') + ' para facturar.' : 'Orden lista para facturar.') + '</p><a class="btn btn-o btn-block" href="#/facturar/' + o.id + '">Facturar esta orden</a></section>';
     if (r === 'jefe' && ST_PLAZO.indexOf(st) >= 0 && o.plazoCompromiso && o.cotizacion) h += '<details class="panel"><summary class="small" style="font-size:14px">Cambiar plazo de entrega</summary>' + fForm('plazo', o, '<p class="small muted">Plazo actual: ' + fmtD(o.plazoCompromiso) + '. El cambio queda en el historial y se avisa al cliente; la orden no cambia de etapa.</p><label class="f"><span>Nueva fecha de entrega <span class="req">*</span></span>' + fDate('fechaPlazo', isoDia(o.plazoCompromiso), { req: true }).replace('min="' + AMIN + '-01-01"', 'min="' + hoy() + '"') + '</label><label class="f"><span>Motivo <span class="req">*</span></span><textarea name="motivo" required style="min-height:60px"></textarea></label><button class="btn btn-d btn-block">Cambiar plazo</button>') + '</details>';
     if (r === 'jefe' && o.tecnicoId && active(o) && stIdx(o) >= 1 && stIdx(o) <= 6) h += '<details class="panel"><summary class="small" style="font-size:14px">Reasignar técnico</summary>' + fForm('reasignar', o, '<label class="f">Técnico<select name="tecnicoId">' + tecOptions(o.tecnicoId) + '</select></label><button class="btn btn-d btn-block">Reasignar</button>') + '</details>';
     return h;
@@ -1407,6 +1540,145 @@
   }
 
   // ---------- Catálogo de trabajos (jefe)
+  // ---------- Facturas
+  function filtroSel(grupo, name, opts, val, label) {
+    return '<label class="sr" for="' + grupo + '-' + name + '">' + label + '</label><select id="' + grupo + '-' + name + '" data-fgrupo="' + grupo + '" data-fname="' + name + '">' + opts.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === val ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select>';
+  }
+  function facBadge(fa) { var st = isCli() ? estadoCli(fa) : fa.estado; return '<span class="badge fa-' + st + '">' + C.FAC_EST[st] + '</span>'; }
+  function venceTxt(fa) {
+    if (fa.estado === 'anulada' || saldo(fa) <= 0) return fmtD(fa.vence);
+    var d = diasVencida(fa);
+    return fmtD(fa.vence) + '<span class="sub' + (d > 0 ? ' bad-txt' : '') + '">' + (d > 0 ? 'Vencida hace ' + d + ' día' + (d === 1 ? '' : 's') : d === 0 ? 'Vence hoy' : 'Vence en ' + (-d) + ' día' + (d === -1 ? '' : 's')) + '</span>';
+  }
+  function viewFacturas() {
+    UI.ff = UI.ff || { cliente: '', emisora: '', estado: '' };
+    var jefe = ME.rol === 'jefe', F = UI.ff;
+    var list = facVisibles().filter(function (fa) { return (!jefe || !F.cliente || fa.clienteId === F.cliente) && (!F.emisora || fa.emisoraId === F.emisora) && (!F.estado || (jefe ? fa.estado : estadoCli(fa)) === F.estado); })
+      .sort(function (a, b) { return a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : b.numero - a.numero; });
+    var pg = paged(list, 'facturas'), estados = Object.keys(C.FAC_EST).filter(function (k) { return jefe || k !== 'factoring'; });
+    return head(jefe ? 'Facturas' : 'Mis facturas', list.length + ' factura(s). Una factura agrupa una o más órdenes de trabajo.', jefe ? '<a class="btn btn-p" href="#/facturar">Nueva factura</a><a class="btn btn-o" href="#/cobranza">Cuentas por cobrar</a>' : '') +
+      '<section class="panel"><div class="filters">' + (jefe ? filtroSel('ff', 'cliente', [['', 'Todos los clientes']].concat(DB.clientes.map(function (c) { return [c.id, c.nombre]; })), F.cliente, 'Cliente') : '') +
+      filtroSel('ff', 'emisora', [['', 'Todas las empresas emisoras']].concat(DB.emisoras.map(function (e) { return [e.id, e.razon]; })), F.emisora, 'Empresa emisora') +
+      filtroSel('ff', 'estado', [['', 'Todos los estados']].concat(estados.map(function (k) { return [k, C.FAC_EST[k]]; })), F.estado, 'Estado') +
+      (F.cliente || F.emisora || F.estado ? '<button class="btn btn-g btn-sm" data-act="clearff">Limpiar filtros</button>' : '') + '</div>' +
+      '<div class="table-wrap"><table><thead><tr><th>N°</th><th>Empresa emisora</th>' + (jefe ? '<th>Cliente</th>' : '') + '<th>Emisión</th><th>Órdenes</th><th style="text-align:right">Total</th><th style="text-align:right">Saldo</th><th>Vencimiento</th><th>Estado</th></tr></thead><tbody>' +
+      (pg.rows.length ? pg.rows.map(function (fa) {
+        return '<tr class="click" data-href="#/factura/' + fa.id + '" tabindex="0"><td><strong>' + fa.numero + '</strong></td><td>' + esc(emisora(fa.emisoraId).razon) + '</td>' + (jefe ? '<td>' + esc(cli(fa.clienteId).nombre) + '</td>' : '') + '<td class="nowrap">' + fmtD(fa.fecha) + '</td><td class="small nowrap">' + fa.otIds.join('<br>') + '</td><td style="text-align:right" class="nowrap">' + money(fa.total) + '</td><td style="text-align:right" class="nowrap">' + money(saldo(fa)) + '</td><td class="nowrap">' + venceTxt(fa) + '</td><td>' + facBadge(fa) + '</td></tr>';
+      }).join('') : '<tr><td colspan="9" class="muted">No hay facturas con estos filtros.</td></tr>') + '</tbody></table></div>' + pg.nav + '</section>';
+  }
+  function viewFactura(id) {
+    var fa = byId(DB.facturas, id);
+    if (!fa || facVisibles().indexOf(fa) < 0) return '<div class="empty">No se encontró la factura o no tiene acceso a ella. <a href="#/">Volver</a></div>';
+    var jefe = ME.rol === 'jefe', c = cli(fa.clienteId), s = saldo(fa), dv = diasVencida(fa);
+    var ots = fa.otIds.map(getOT).filter(Boolean);
+    return '<div class="row no-print" style="justify-content:space-between;margin-bottom:14px"><a href="#/facturas" class="small">← ' + (jefe ? 'Volver a facturas' : 'Volver a mis facturas') + '</a><button class="btn btn-p" data-act="print">Imprimir</button></div>' +
+      '<div class="' + (jefe ? 'cols' : '') + '"><article class="report"' + (jefe ? ' style="max-width:none;margin:0"' : '') + '><div class="head"><div><div class="row" style="gap:10px"><span class="brand-mark">' + GEAR + '</span><strong class="report-logo">SERTEACOM</strong></div><p class="small muted" style="margin-top:6px">' + emisoraTxt(fa.emisoraId) + '</p></div>' +
+      '<div style="text-align:right"><h1 style="font-size:22px">Factura N° ' + fa.numero + '</h1><p>' + facBadge(fa) + '</p><p class="small muted">Emitida ' + fmtD(fa.fecha) + '<br>Vence ' + fmtD(fa.vence) + ' · ' + esc(formaPago(fa.formaPago).t) + '</p></div></div>' +
+      '<h2>Cliente</h2><dl class="kv"><dt>Razón social</dt><dd>' + esc(c.nombre) + '</dd><dt>RUT</dt><dd>' + esc(c.rut) + '</dd><dt>Orden de compra</dt><dd>' + esc(fa.oc || '—') + '</dd><dt>HES</dt><dd>' + esc(fa.hes || '—') + '</dd></dl>' +
+      '<h2>Órdenes de trabajo incluidas (' + ots.length + ')</h2><div class="table-wrap"><table><thead><tr><th>Orden</th><th>Equipo</th><th>Presupuesto</th><th>Entregada</th><th style="text-align:right">Neto presupuesto</th></tr></thead><tbody>' + ots.map(function (o) {
+        return '<tr><td class="nowrap"><a href="#/ot/' + o.id + '">' + o.id + '</a></td><td>' + eqName(eq(o.equipoId)) + '</td><td>' + esc(o.cotizacion ? o.cotizacion.numero : '—') + '</td><td>' + fmtD(o.fechas.entregada || o.fechas.cerrada) + '</td><td style="text-align:right" class="nowrap">' + money(o.cotizacion ? neto(o.cotizacion) : 0) + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<dl class="kv" style="margin-top:14px"><dt>Neto</dt><dd>' + money(fa.neto) + (jefe && fa.ajusteMotivo ? '<span class="sub">Suma de presupuestos ' + money(fa.netoOriginal) + ' · ajuste: ' + esc(fa.ajusteMotivo) + '</span>' : '') + '</dd><dt>IVA 19 %</dt><dd>' + money(fa.iva) + '</dd><dt>Total</dt><dd><strong>' + money(fa.total) + '</strong></dd>' +
+      '<dt>Pagado</dt><dd>' + money(pagado(fa)) + '</dd><dt>Saldo</dt><dd><strong>' + money(s) + '</strong>' + (fa.estado !== 'anulada' && s > 0 && dv > 0 ? ' <span class="badge fa-vencida">Vencida hace ' + dv + ' día' + (dv === 1 ? '' : 's') + '</span>' : '') + '</dd></dl>' +
+      '<h2>Pagos</h2>' + (fa.pagos.length ? '<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Medio</th><th>Referencia</th><th style="text-align:right">Monto</th></tr></thead><tbody>' + fa.pagos.map(function (p) { return '<tr><td>' + fmtD(p.fecha) + '</td><td>' + esc(p.medio) + '</td><td>' + esc(p.ref || '—') + '</td><td style="text-align:right">' + money(p.monto) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted small">Sin pagos registrados.</p>') +
+      (jefe && fa.excepcionDocs ? '<div class="note warn" style="margin-top:14px"><strong>Emitida con excepción por documentos faltantes</strong> (' + esc(fa.excepcionDocs.faltan.join('; ')) + '). Motivo: ' + esc(fa.excepcionDocs.motivo) + ' · ' + esc(user(fa.excepcionDocs.user).nombre) + ', ' + fmtDT(fa.excepcionDocs.fecha) + '</div>' : '') +
+      (jefe && fa.factoring ? '<div class="note" style="margin-top:14px"><strong>Cedida a factoring</strong> a ' + esc(fa.factoring.empresa) + ' (RUT ' + esc(fa.factoring.rut) + ') el ' + fmtD(fa.factoring.fecha) + '.</div>' : '') +
+      (fa.anulacion ? '<div class="note bad" style="margin-top:14px"><strong>Factura anulada</strong> el ' + fmtD(fa.anulacion.fecha) + (jefe ? '. Motivo: ' + esc(fa.anulacion.motivo) + ' · ' + esc(user(fa.anulacion.user).nombre) : '.') + '</div>' : '') +
+      '</article>' + (jefe ? '<aside class="stack no-print">' + accionesFactura(fa) + '</aside>' : '') + '</div>';
+  }
+  function accionesFactura(fa) {
+    var s = saldo(fa), h = '';
+    var ffa = function (name, inner) { return '<form class="form" data-form="' + name + '" data-fid="' + fa.id + '">' + inner + '</form>'; };
+    if (fa.estado === 'anulada') return '<div class="note">Factura anulada: sin acciones. Sus órdenes quedaron libres para volver a facturarse.</div>';
+    if (fa.estado === 'factoring') return '<div class="note">Cedida a factoring: el cobro lo realiza ' + esc(fa.factoring.empresa) + '. No aparece en cuentas por cobrar.</div>';
+    if (s > 0) h += '<div class="action-panel"><h2>Registrar pago</h2><p class="small">Saldo pendiente: <strong>' + money(s) + '</strong></p>' + ffa('pago', '<label class="f"><span>Fecha del pago <span class="req">*</span></span>' + fDate('fecha', hoy(), { req: true, noFutura: true }) + '</label><label class="f"><span>Monto <span class="req">*</span></span>' + fMonto('monto', '', ' required') + '<span class="hint">Máximo ' + money(s) + '.</span></label>' +
+      '<label class="f"><span>Medio de pago <span class="req">*</span></span><select name="medio" required><option value="">Seleccione…</option>' + C.MEDIOS_PAGO.map(function (x) { return '<option>' + x + '</option>'; }).join('') + '</select></label><label class="f">Referencia<input name="ref" placeholder="N° de transferencia, cheque…"></label><button class="btn btn-p btn-block">Registrar pago</button>') + '</div>';
+    else h += '<div class="note ok">Factura pagada en su totalidad.</div>';
+    if (s > 0) h += '<details class="panel"><summary class="small" style="font-size:14px">Ceder a factoring</summary>' + ffa('factoring', '<label class="f"><span>Empresa de factoring <span class="req">*</span></span><input name="empresa" required></label><label class="f"><span>RUT <span class="req">*</span></span><input name="rut" required placeholder="76.123.456-0"></label><label class="f"><span>Fecha de cesión <span class="req">*</span></span>' + fDate('fecha', hoy(), { req: true, noFutura: true }) + '</label><button class="btn btn-d btn-block">Ceder factura</button>') + '</details>';
+    if (!fa.pagos.length) h += '<details class="panel"><summary class="small" style="font-size:14px">Anular factura</summary>' + ffa('anularFactura', '<p class="small muted">Las órdenes incluidas quedan libres para volver a facturarse. El número no se reutiliza.</p><label class="f"><span>Motivo <span class="req">*</span></span><textarea name="motivo" required style="min-height:60px"></textarea></label><button class="btn btn-bad btn-block">Anular factura</button>') + '</details>';
+    else if (s > 0) h += '<p class="small muted">Una factura con pagos registrados no se puede anular.</p>';
+    return h;
+  }
+  function viewFacturar(otId) {
+    var o0 = otId && getOT(otId);
+    if (o0 && (!UI.fac || UI.fac.desde !== otId)) UI.fac = { desde: otId, emisoraId: o0.emisoraId, clienteId: o0.clienteId, sel: [otId] };
+    var F = UI.fac = UI.fac || { emisoraId: '', clienteId: '', sel: [] };
+    var lista = F.emisoraId && F.clienteId ? facturables(F.clienteId, F.emisoraId) : [];
+    var otras = F.clienteId ? facturables(F.clienteId).filter(function (o) { return o.emisoraId !== F.emisoraId; }) : [];
+    var sel = function (name, opts, val) { return '<select name="' + name + '" data-facsel><option value="">Seleccione…</option>' + opts.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === val ? ' selected' : '') + '>' + esc(x[1]) + (x[2] != null ? ' (' + x[2] + ' por facturar)' : '') + '</option>'; }).join('') + '</select>'; };
+    var fp0 = lista.filter(function (o) { return F.sel.indexOf(o.id) >= 0; }).map(function (o) { return o.cotizacion.formaPago; }).filter(Boolean)[0] || '30';
+    return '<div class="row" style="margin-bottom:10px"><a href="#/facturas" class="small">← Volver a facturas</a></div>' + head('Nueva factura', 'Una factura agrupa una o más órdenes entregadas del mismo cliente y de la misma empresa emisora: nunca una factura repetida por equipo.') +
+      '<form class="form" data-form="factura" novalidate><div class="stack" style="gap:18px"><section class="panel"><div class="fgrid">' +
+      '<label class="f"><span>Empresa emisora <span class="req">*</span></span>' + sel('emisoraId', DB.emisoras.map(function (e) { return [e.id, e.razon]; }), F.emisoraId) + '</label>' +
+      '<label class="f"><span>Cliente <span class="req">*</span></span>' + sel('clienteId', DB.clientes.map(function (c) { return [c.id, c.nombre, facturables(c.id, F.emisoraId || null).length]; }), F.clienteId) + '</label></div></section>' +
+      (F.emisoraId && F.clienteId ? '<section class="panel"><div class="panel-head"><h2>Órdenes por facturar</h2><span class="small muted">' + esc(cli(F.clienteId).nombre) + ' exige para facturar: ' + esc((cli(F.clienteId).docsExigidos || []).join(', ') || 'ningún documento') + '</span></div>' +
+        (lista.length ? '<div class="table-wrap"><table><thead><tr><th><span class="sr">Incluir</span></th><th>Orden</th><th>Equipo</th><th>Entregada</th><th>Presupuesto</th><th>Documentos</th><th style="text-align:right">Neto</th></tr></thead><tbody>' + lista.map(function (o) {
+          var fl = docsFaltan(o);
+          return '<tr><td><input type="checkbox" data-facot value="' + o.id + '" aria-label="Incluir ' + o.id + '" data-neto="' + neto(o.cotizacion) + '" data-oc="' + esc(docNum(o, 'OC')) + '" data-hes="' + esc(docNum(o, 'HES')) + '" data-falta="' + esc(fl.map(function (k) { return o.id + ': ' + k; }).join('; ')) + '"' + (F.sel.indexOf(o.id) >= 0 ? ' checked' : '') + '></td>' +
+            '<td><a href="#/ot/' + o.id + '">' + o.id + '</a></td><td>' + eqName(eq(o.equipoId)) + '</td><td class="nowrap">' + fmtD(o.fechas.entregada || o.fechas.cerrada) + '</td><td>' + esc(o.cotizacion.numero) + '</td><td>' + (fl.length ? fl.map(function (k) { return '<span class="badge doc-pendiente">Falta ' + k + '</span>'; }).join(' ') : '<span class="badge doc-recibido">Completos</span>') + '</td><td style="text-align:right" class="nowrap">' + money(neto(o.cotizacion)) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="muted">No hay órdenes entregadas con presupuesto aprobado y sin factura para este cliente y esta empresa emisora.</p>') +
+        (otras.length ? '<p class="hint" style="margin-top:8px">' + otras.length + ' orden(es) de este cliente corresponden a otra empresa emisora y se facturan por separado.</p>' : '') + '</section>' +
+        '<section class="panel" data-faltan hidden><div class="note warn"><strong>Faltan documentos exigidos:</strong> <span data-faltantxt></span>. No se puede facturar sin ellos, salvo excepción autorizada.</div>' +
+        '<label class="check" style="margin-top:10px"><input type="checkbox" name="excepcion"> Autorizar excepción y facturar igual</label><label class="f"><span>Motivo de la excepción</span><input name="motivoExcepcion"></label></section>' +
+        '<section class="panel"><h2 style="margin-bottom:12px">Datos de la factura</h2><div class="fgrid">' +
+        '<label class="f"><span>N° de factura <span class="req">*</span></span><input name="numero" inputmode="numeric" value="' + sigNumero(F.emisoraId) + '"><span class="hint">Único por empresa emisora.</span></label>' +
+        '<label class="f"><span>Fecha de emisión <span class="req">*</span></span>' + fDate('fecha', hoy(), { req: true, noFutura: true }) + '</label>' +
+        '<label class="f"><span>Forma de pago <span class="req">*</span></span><select name="formaPago">' + C.FORMAS_PAGO.map(function (p) { return '<option value="' + p.k + '" data-dias="' + p.dias + '"' + (p.k === fp0 ? ' selected' : '') + '>' + esc(p.t) + '</option>'; }).join('') + '</select><span class="hint" data-vence></span></label>' +
+        '<label class="f"><span>Neto <span class="req">*</span></span>' + fMonto('neto', '', ' data-netoin') + '<span class="hint" data-nsum></span></label>' +
+        '<label class="f">Motivo del ajuste del neto<input name="motivoAjuste" placeholder="Obligatorio si el neto difiere de los presupuestos"></label>' +
+        '<label class="f">Orden(es) de compra<input name="oc" data-ocin></label><label class="f">HES<input name="hes" data-hesin></label></div>' +
+        '<div class="qtot" data-ftot aria-live="polite"></div></section>' +
+        '<div class="row"><button class="btn btn-p" type="submit">Emitir factura</button><a class="btn btn-g" href="#/facturas">Cancelar</a></div>' : '<p class="muted">Elija la empresa emisora y el cliente para ver las órdenes por facturar.</p>') +
+      '</div></form>';
+  }
+  // Recalcula neto, IVA, total, vencimiento, OC/HES y documentos faltantes según las órdenes marcadas
+  function recalcFactura(form) {
+    if (!form.querySelector('[data-ftot]')) return;
+    var cks = Array.prototype.filter.call(form.querySelectorAll('[data-facot]'), function (c) { return c.checked; });
+    var suma = cks.reduce(function (a, c) { return a + +c.getAttribute('data-neto'); }, 0);
+    var uniq = function (attr) { var v = []; cks.forEach(function (c) { (c.getAttribute(attr) || '').split(', ').forEach(function (x) { if (x && v.indexOf(x) < 0) v.push(x); }); }); return v.join(', '); };
+    var ni = form.querySelector('[data-netoin]'), oc = form.querySelector('[data-ocin]'), hs = form.querySelector('[data-hesin]');
+    if (!ni.hasAttribute('data-touched')) ni.value = suma ? fmtN(suma) : '';
+    if (!oc.hasAttribute('data-touched')) oc.value = uniq('data-oc');
+    if (!hs.hasAttribute('data-touched')) hs.value = uniq('data-hes');
+    form.querySelector('[data-nsum]').textContent = 'Suma de presupuestos aprobados: ' + money(suma) + ' (' + cks.length + ' orden' + (cks.length === 1 ? '' : 'es') + ')';
+    var fl = cks.map(function (c) { return c.getAttribute('data-falta'); }).filter(Boolean);
+    form.querySelector('[data-faltan]').hidden = !fl.length; form.querySelector('[data-faltantxt]').textContent = fl.join('; ');
+    var nt = montoErr(ni.value, '') ? NaN : monto(ni.value), iva = Math.round(nt * IVA);
+    form.querySelector('[data-ftot]').innerHTML = isNaN(nt) ? '<span class="bad-txt">Revise el neto</span>' : '<span>Neto ' + money(nt) + '</span><span>IVA ' + money(iva) + '</span><strong>Total ' + money(nt + iva) + '</strong>' + (nt !== suma ? '<span class="bad-txt">El neto difiere de la suma de presupuestos: indique el motivo</span>' : '');
+    var fe = form.fecha.value, op = form.formaPago.selectedOptions[0];
+    form.querySelector('[data-vence]').textContent = fe && op ? 'Vence el ' + fmtD(new Date(new Date(fe + 'T12:00').getTime() + (+op.getAttribute('data-dias')) * DAY)) : '';
+  }
+
+  // ---------- Cuentas por cobrar (jefe)
+  function cobranzaListas() {
+    UI.fc = UI.fc || { cliente: '', emisora: '', tramo: '' };
+    var F = UI.fc;
+    var base = porCobrar().filter(function (fa) { return (!F.cliente || fa.clienteId === F.cliente) && (!F.emisora || fa.emisoraId === F.emisora); });
+    var list = base.filter(function (fa) { return !F.tramo || tramo(fa) === F.tramo; }).sort(function (a, b) { return diasVencida(b) - diasVencida(a) || a.numero - b.numero; });
+    return { F: F, base: base, list: list };
+  }
+  function viewCobranza() {
+    var L = cobranzaListas(), F = L.F, pg = paged(L.list, 'cobranza'), porCli = {};
+    L.list.forEach(function (fa) { var x = porCli[fa.clienteId] = porCli[fa.clienteId] || { n: 0, s: 0, v: 0 }; x.n++; x.s += saldo(fa); if (diasVencida(fa) > 0) x.v += saldo(fa); });
+    return head('Cuentas por cobrar', 'Facturas con saldo pendiente, sin las anuladas ni las cedidas a factoring. Cada factura aparece una sola vez, aunque incluya varias órdenes.', '<a class="btn btn-o" href="#/facturas">Todas las facturas</a><button class="btn btn-o" data-act="csvcob">Exportar CSV</button>') +
+      '<div class="grid" style="--min:170px;margin-bottom:18px">' + TRAMOS.map(function (t) {
+        var l = L.base.filter(function (fa) { return tramo(fa) === t[0]; });
+        return '<button type="button" class="kpi kpi-btn ' + (t[0] === 'porvencer' ? 'ok' : t[0] === '90+' || t[0] === '61-90' ? 'bad' : 'or') + (F.tramo === t[0] ? ' on' : '') + '" data-tramo="' + t[0] + '" aria-pressed="' + (F.tramo === t[0]) + '"><b>' + money(sumaSaldo(l)) + '</b><span>' + t[1] + ' · ' + l.length + ' factura(s)</span></button>';
+      }).join('') + kpi(money(sumaSaldo(L.base)), 'Total por cobrar · ' + L.base.length + ' factura(s)') + '</div>' +
+      '<section class="panel" style="margin-bottom:18px"><div class="filters">' + filtroSel('fc', 'cliente', [['', 'Todos los clientes']].concat(DB.clientes.map(function (c) { return [c.id, c.nombre]; })), F.cliente, 'Cliente') +
+      filtroSel('fc', 'emisora', [['', 'Todas las empresas emisoras']].concat(DB.emisoras.map(function (e) { return [e.id, e.razon]; })), F.emisora, 'Empresa emisora') +
+      filtroSel('fc', 'tramo', [['', 'Todos los tramos']].concat(TRAMOS), F.tramo, 'Tramo de vencimiento') +
+      (F.cliente || F.emisora || F.tramo ? '<button class="btn btn-g btn-sm" data-act="clearfc">Limpiar filtros</button>' : '') + '</div>' +
+      '<div class="table-wrap"><table><thead><tr><th>N°</th><th>Empresa emisora</th><th>Cliente</th><th>Emisión</th><th>Vencimiento</th><th>Tramo</th><th style="text-align:right">Total</th><th style="text-align:right">Pagado</th><th style="text-align:right">Saldo</th></tr></thead><tbody>' +
+      (pg.rows.length ? pg.rows.map(function (fa) {
+        return '<tr class="click" data-href="#/factura/' + fa.id + '" tabindex="0"><td><strong>' + fa.numero + '</strong></td><td>' + esc(emisora(fa.emisoraId).razon) + '</td><td>' + esc(cli(fa.clienteId).nombre) + '</td><td class="nowrap">' + fmtD(fa.fecha) + '</td><td class="nowrap">' + venceTxt(fa) + '</td><td class="nowrap">' + tramoTxt(tramo(fa)) + '</td><td style="text-align:right" class="nowrap">' + money(fa.total) + '</td><td style="text-align:right" class="nowrap">' + money(pagado(fa)) + '</td><td style="text-align:right" class="nowrap"><strong>' + money(saldo(fa)) + '</strong></td></tr>';
+      }).join('') : '<tr><td colspan="9" class="muted">No hay facturas por cobrar con estos filtros.</td></tr>') +
+      '</tbody><tfoot><tr><td colspan="8" style="text-align:right"><strong>Total ' + L.list.length + ' factura(s)</strong></td><td style="text-align:right" class="nowrap"><strong data-totcob>' + money(sumaSaldo(L.list)) + '</strong></td></tr></tfoot></table></div>' + pg.nav + '</section>' +
+      '<section class="panel"><h2 style="margin-bottom:12px">Totales por cliente</h2><div class="table-wrap"><table><thead><tr><th>Cliente</th><th>Facturas</th><th style="text-align:right">Vencido</th><th style="text-align:right">Saldo por cobrar</th></tr></thead><tbody>' +
+      (Object.keys(porCli).length ? Object.keys(porCli).sort(function (a, b) { return porCli[b].s - porCli[a].s; }).map(function (cid) { var x = porCli[cid]; return '<tr data-totcli="' + cid + '"><td>' + esc(cli(cid).nombre) + '</td><td>' + x.n + '</td><td style="text-align:right">' + money(x.v) + '</td><td style="text-align:right"><strong>' + money(x.s) + '</strong></td></tr>'; }).join('') : '<tr><td colspan="4" class="muted">Sin saldos por cobrar.</td></tr>') + '</tbody></table></div></section>';
+  }
+
   function viewCatalogo() {
     var ed = UI.editCat ? byId(DB.catalogo, UI.editCat) : null, v = ed || { moneda: 'CLP' };
     var q = normTxt(UI.catq || ''), list = DB.catalogo.filter(function (k) { return !q || normTxt(k.codigo + ' ' + k.desc + ' ' + k.tipoEquipo).indexOf(q) >= 0; })
@@ -1721,6 +1993,10 @@
       case 'presupuestar': v = ME.rol === 'jefe' ? viewPresupuestar(p[1]) : viewHome(); t = 'Presupuesto ' + (p[1] || ''); break;
       case 'presupuesto': v = viewPresupuesto(p[1]); t = 'Presupuesto ' + (p[1] || ''); break;
       case 'catalogo': v = ME.rol === 'jefe' ? viewCatalogo() : viewHome(); t = 'Catálogo de trabajos'; break;
+      case 'facturas': v = ME.rol !== 'tecnico' ? viewFacturas() : viewHome(); t = ME.rol === 'jefe' ? 'Facturas' : 'Mis facturas'; break;
+      case 'factura': v = ME.rol !== 'tecnico' ? viewFactura(p[1]) : viewHome(); t = 'Factura'; break;
+      case 'facturar': v = ME.rol === 'jefe' ? viewFacturar(p[1]) : viewHome(); t = 'Nueva factura'; break;
+      case 'cobranza': v = ME.rol === 'jefe' ? viewCobranza() : viewHome(); t = 'Cuentas por cobrar'; break;
       case 'tecnicos': v = ME.rol === 'jefe' ? viewTecnicos() : viewHome(); t = 'Técnicos'; break;
       case 'usuarios': v = ME.rol === 'jefe' ? viewUsuarios() : viewHome(); t = 'Usuarios'; break;
       case 'clave': v = viewClave(); t = 'Cambiar contraseña'; break;
@@ -1730,6 +2006,7 @@
     app.innerHTML = layout(v);
     document.title = t + ' · Serteacom OT';
     var qf = document.querySelector('form[data-form=cotizar]'); if (qf) recalcPresupuesto(qf);
+    var ff = document.querySelector('form[data-form=factura]'); if (ff) recalcFactura(ff);
   }
 
   // ------------------------------------------------------------ eventos
@@ -1778,6 +2055,9 @@
       if (a === 'copytemp') { var tp = UI.temp && UI.temp.pass; if (tp && navigator.clipboard) navigator.clipboard.writeText(tp).then(function () { toast('Contraseña copiada.'); }, function () { toast('No se pudo copiar; selecciónela manualmente.'); }); return; }
       if (a === 'closetemp') { UI.temp = null; render(); return; }
       if (a === 'editcat') { UI.editCat = act.getAttribute('data-kid') || null; render(); window.scrollTo(0, 0); return; }
+      if (a === 'clearff') { UI.ff = null; UI.pg = {}; render(); return; }
+      if (a === 'clearfc') { UI.fc = null; UI.pg = {}; render(); return; }
+      if (a === 'csvcob') { download('cuentas-por-cobrar.csv', [['Factura', 'Empresa emisora', 'Cliente', 'RUT cliente', 'Órdenes', 'Emisión', 'Vencimiento', 'Días vencida', 'Tramo', 'Total', 'Pagado', 'Saldo']].concat(cobranzaListas().list.map(function (fa) { return [fa.numero, emisora(fa.emisoraId).razon, cli(fa.clienteId).nombre, cli(fa.clienteId).rut, fa.otIds.join(' '), isoDia(fa.fecha), isoDia(fa.vence), Math.max(0, diasVencida(fa)), tramoTxt(tramo(fa)), fa.total, pagado(fa), saldo(fa)]; }))); return; }
       if (a === 'catclear') { UI.catq = ''; UI.pg.catalogo = 1; render(); return; }
       if (a === 'addcat') { var kc = byId(DB.catalogo, act.getAttribute('data-cat')); if (kc) agregarCatalogo(act.closest('form'), kc); return; }
       if (a === 'addrow') { var fq = act.closest('form'), tq = document.createElement('tbody'); tq.innerHTML = qrow({}, fq.querySelector('[name=moneda][value=UF]').checked ? 'UF' : 'CLP'); fq.querySelector('[data-qitems]').appendChild(tq.firstChild); recalcPresupuesto(fq); fq.querySelector('[data-qitems] tr:last-child [data-q=desc]').focus(); return; }
@@ -1791,6 +2071,8 @@
       if (a === 'csv') { download('ordenes-serteacom.csv', [['Orden', 'Cliente', 'Equipo', 'Serie', 'TAG', 'Servicio', 'Modalidad', 'Estado', 'Técnico', 'Prioridad', 'Creada', 'Plazo', 'Plazo estado', 'Empresa emisora', 'Planta', 'Supervisor', 'OC', 'HES', 'Documentos pendientes', 'Total presupuestado']].concat(filtered().map(function (o) { var q = eq(o.equipoId); return [o.id, cli(o.clienteId).nombre, q.tipo + ' ' + q.marca + ' ' + q.modelo, q.serie, q.tag, svc(o.servicio), o.modalidad, C.ST[o.estado].l, o.tecnicoId ? user(o.tecnicoId).nombre : '', o.prioridad, fmtD(o.creada), fmtD(o.plazoCompromiso), sla(o).t, emisora(o.emisoraId).razon, (planta(o.clienteId, o.plantaId) || {}).nombre || '', (superv(o.clienteId, o.plantaId, o.supervisorId) || {}).nombre || '', docNum(o, 'OC'), docNum(o, 'HES'), docsFaltan(o).join(' '), o.cotizacion ? Math.round(neto(o.cotizacion) * (1 + IVA)) : '']; }))); return; }
       if (a === 'csvlog') { download('bitacora-serteacom.csv', [['Fecha', 'Orden', 'Cliente', 'Usuario', 'Rol', 'Acción', 'Detalle']].concat(allLog().map(function (r) { var u = user(r[1].user); return [new Date(r[1].fecha).toLocaleString('es-CL'), r[0] ? r[0].id : 'General', r[0] ? cli(r[0].clienteId).nombre : '', u.nombre, u.rol, r[1].accion, r[1].detalle]; }))); return; }
     }
+    var trb = t.closest('[data-tramo]');
+    if (trb) { UI.fc = UI.fc || { cliente: '', emisora: '', tramo: '' }; UI.fc.tramo = UI.fc.tramo === trb.getAttribute('data-tramo') ? '' : trb.getAttribute('data-tramo'); UI.pg = {}; render(); return; }
     var pgb = t.closest('[data-pg]');
     if (pgb) { UI.pg[pgb.getAttribute('data-pg')] = +pgb.getAttribute('data-p'); render(); return; }
     var tab = t.closest('[data-tab]');
@@ -1818,6 +2100,14 @@
     var t = e.target;
     if (t.name === 'perfil' && t.closest('[data-loginform]')) { setLoginPerfil(t.closest('form'), t.value); return; }
     if (t.hasAttribute('data-filter')) { UI.f[t.getAttribute('data-filter')] = t.value; UI.pg = {}; render(); return; }
+    if (t.hasAttribute('data-fgrupo')) { var g = t.getAttribute('data-fgrupo'); UI[g] = UI[g] || {}; UI[g][t.getAttribute('data-fname')] = t.value; UI.pg = {}; render(); return; }
+    if (t.hasAttribute('data-facsel')) { UI.fac = UI.fac || {}; UI.fac[t.name] = t.value; UI.fac.sel = []; render(); return; }
+    var ffo = t.closest && t.closest('form[data-form=factura]');
+    if (ffo) {
+      if (t.matches('[data-netoin],[data-ocin],[data-hesin]')) t.setAttribute('data-touched', '');
+      if (t.hasAttribute('data-facot')) UI.fac.sel = Array.prototype.filter.call(ffo.querySelectorAll('[data-facot]'), function (c) { return c.checked; }).map(function (c) { return c.value; });
+      recalcFactura(ffo);
+    }
     if (t.hasAttribute('data-monto') && !montoErr(t.value, '', true) && t.value) { t.value = fmtN(monto(t.value)); return; }
     if (t.hasAttribute('data-pickplanta')) { elegirPlanta(t.form); return; }
     if (t.hasAttribute('data-tieneserie')) { var si = t.form.querySelector('[data-serieinput]'); if (si) si.hidden = t.value === 'no'; return; }
@@ -1843,6 +2133,8 @@
   document.addEventListener('input', function (e) {
     var qf = e.target.closest && e.target.closest('form[data-form=cotizar]');
     if (qf) { recalcPresupuesto(qf); return; }
+    var ffi = e.target.closest && e.target.closest('form[data-form=factura]');
+    if (ffi) { if (e.target.matches('[data-netoin],[data-ocin],[data-hesin]')) e.target.setAttribute('data-touched', ''); recalcFactura(ffi); return; }
     if (e.target.hasAttribute && e.target.hasAttribute('data-bq')) {
       UI.bq = e.target.value; UI.pg.bitacora = 1; var pos = e.target.selectionStart; render();
       var el = document.querySelector('[data-bq]'); if (el) { el.focus(); el.setSelectionRange(pos, pos); }

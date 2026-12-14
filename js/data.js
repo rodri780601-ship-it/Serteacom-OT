@@ -60,6 +60,9 @@ window.OT_CONF = (function () {
   // Criticidad de la OT (los niveles que usa hoy Serteacom). Reemplaza la antigua «prioridad» (crítica → urgente)
   var CRIT = [{ k: 'normal', t: 'Normal' }, { k: 'alta', t: 'Alta importancia' }, { k: 'urgente', t: 'Urgente' }, { k: 'emergencia', t: 'Emergencia' }];
   // Formas de pago del presupuesto y la factura (días para calcular el vencimiento)
+  // Facturación: estados y medios de pago
+  var FAC_EST = { emitida: 'Emitida', factoring: 'Cedida a factoring', parcial: 'Pagada parcial', pagada: 'Pagada', anulada: 'Anulada' };
+  var MEDIOS_PAGO = ['Transferencia', 'Cheque', 'Depósito', 'Vale vista', 'Compensación'];
   var FORMAS_PAGO = [{ k: 'contado', t: 'Al día (contado)', dias: 0 }, { k: '30', t: '30 días', dias: 30 }, { k: '60', t: '60 días', dias: 60 }, { k: '90', t: '90 días', dias: 90 }, { k: 'factoring', t: 'Factoring (30 días)', dias: 30 }];
   // Catálogo de trabajos: rango de potencia en kW (se puede ingresar en HP), precio en UF o en pesos (valores ficticios)
   function cat(id, codigo, desc, tipo, min, max, moneda, precio) { return { id: id, codigo: codigo, desc: desc, tipoEquipo: tipo, potMin: min, potMax: max, moneda: moneda, precio: precio }; }
@@ -80,7 +83,7 @@ window.OT_CONF = (function () {
     cat('k14', 'ENS-01', 'Ensayos eléctricos (aislación, índice de polarización, surge)', '', null, null, 'CLP', 120000),
     cat('k15', 'TRA-RM-01', 'Traslado de equipo ida y vuelta (Región Metropolitana)', '', null, null, 'CLP', 95000)
   ];
-  var VERSION = 4;
+  var VERSION = 5;
 
   var DAY = 864e5;
   function ago(d, h) { return new Date(Date.now() - d * DAY + (h || 0) * 36e5).toISOString(); }
@@ -138,14 +141,15 @@ window.OT_CONF = (function () {
         emisoraId: o.em || 'em1', plantaId: equipo(o.e).plantaId, supervisorId: planta(o.c, equipo(o.e).plantaId).supervisores[0].id, docs: docsIni(o.c), adjuntos: o.adj || [], estado: o.estado, tecnicoId: idx >= 1 ? o.t : null, creada: ago(base),
         fechas: { solicitada: ago(base) }, plazoCompromiso: null, diagnostico: null, mediciones: [], repuestos: [], horas: [],
         checklist: (CHECK[o.s] || []).map(function (i) { return { item: i, ok: false }; }), avance: 0, avances: [], fotos: [],
-        cotizacion: null, qa: null, despacho: null, evaluacion: null, mensajes: [], historial: [], garantiaHasta: null
+        cotizacion: null, qa: null, despacho: null, evaluacion: null, mensajes: [], historial: [], garantiaHasta: null, facturaId: null
       };
       if (o.rec) {
         ot.origen = 'recepcion';
         ot.recepcion = { guia: o.rec, fecha: ago(base), foto: null, yaEnTaller: false, garantia: false, user: 'u1' };
         H(ot, base, 'u1', 'Equipo recibido en taller', 'Guía de despacho de ingreso N° ' + o.rec + ' · Servicio: ' + svc(o.s));
       } else H(ot, base, o.k, 'Solicitud creada', 'Servicio: ' + svc(o.s));
-      var step = Math.max(base / (idx + 1.5), 0.4);
+      // o.fin: días atrás en que la orden llegó a su estado (para órdenes históricas)
+      var step = o.fin != null ? (base - o.fin) / Math.max(idx, 1) : Math.max(base / (idx + 1.5), 0.4);
       var d = base;
       function next() { d = Math.max(d - step, 0.05); return d; }
       if (idx >= 1) { next(); ot.fechas.asignada = ago(d); H(ot, d, 'u1', 'Solicitud aceptada y asignada', 'Técnico: ' + uname(o.t)); }
@@ -207,6 +211,7 @@ window.OT_CONF = (function () {
       if (idx >= 9) {
         next(); ot.fechas.entregada = ago(d);
         ot.despacho.guia = 'GD-' + (88000 + n); ot.despacho.transportista = 'Transporte propio'; ot.despacho.fechaEntrega = ago(d);
+        if (o.hes) setDoc(ot, 'HES', 'HES-' + (7700 + n), ago(d));
         H(ot, d, 'u1', 'Equipo despachado', 'Guía de despacho ' + ot.despacho.guia);
       }
       if (idx >= 10) {
@@ -246,6 +251,50 @@ window.OT_CONF = (function () {
     mk({ c: 'c1', k: 'k1', e: 'e3', s: 'balanceo', estado: 'solicitada', dias: 0.2, falla: 'Vibración en motor tras cambio de acoplamiento.' });
     mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e9', s: 'motores', estado: 'diagnostico', t: 't1', dias: 1, p: 'emergencia', rec: 'GD-55120', falla: 'Motor de chancado llegó sin aviso previo, sin placa legible; no arranca.' });
 
+    // Órdenes históricas ya cerradas (números anteriores a los actuales) para facturación y cobranza
+    var nSig = n; n = 101;
+    var hist = [
+      mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e5', s: 'bombas', estado: 'cerrada', t: 't3', dias: 175, fin: 130, hes: true, falla: 'Bomba de drenaje con caudal bajo.' }),
+      mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e4', s: 'ensayos', estado: 'cerrada', t: 't1', dias: 170, fin: 128, hes: true, mo: 450000, falla: 'Ensayos eléctricos anuales al motor de chancado.' }),
+      mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e6', s: 'reductores', estado: 'cerrada', t: 't3', dias: 165, fin: 127, hes: true, falla: 'Reductor de correa 11 con ruido en rodamientos.' }),
+      mk({ c: 'c1', k: 'k1', e: 'e1', s: 'bombas', estado: 'cerrada', t: 't3', dias: 110, fin: 72, falla: 'Bomba sumergible con consumo elevado.' }),
+      mk({ c: 'c3', k: 'k3', e: 'e7', s: 'balanceo', estado: 'cerrada', t: 't2', dias: 80, fin: 45, mo: 290000, falla: 'Vibración en ventilador de secado.' }),
+      mk({ c: 'c3', k: 'k3', e: 'e8', s: 'motores', estado: 'cerrada', t: 't1', dias: 78, fin: 43, mo: 260000, falla: 'Motorreductor de envasado con ruido.' }),
+      mk({ c: 'c1', k: 'k1', e: 'e3', s: 'motores', estado: 'cerrada', t: 't1', dias: 60, fin: 27, falla: 'Motor de estación de bombeo con temperatura alta.' }),
+      mk({ c: 'c3', k: 'k3', e: 'e7', s: 'ventiladores', estado: 'cerrada', t: 't2', dias: 120, fin: 84, falla: 'Cambio de rodamientos del ventilador.' }),
+      mk({ c: 'c2', em: 'em2', k: 'k2', e: 'e5', s: 'bombas', estado: 'cerrada', t: 't3', dias: 90, fin: 52, hes: true, falla: 'Mantención preventiva de bomba de drenaje.' }),
+      mk({ c: 'c1', k: 'k1', e: 'e2', s: 'bombas', estado: 'cerrada', t: 't3', dias: 40, fin: 12, falla: 'Bomba de pozo 12 con sello dañado.' })
+    ];
+    n = nSig;
+
+    // Facturas ficticias: una con 3 órdenes y pago parcial vencida hace más de 90 días, una cedida a factoring, una pagada, etc.
+    var facturas = [];
+    function netoQ(c) { var s = c.items.reduce(function (a, i) { return a + i.cant * i.unit * (1 + (i.recargo ? i.recargoPct / 100 : 0)); }, 0); return Math.round(c.moneda === 'UF' ? s * c.valorUF : s); }
+    function docs(lista, k) { return lista.map(function (o) { return o.docs[k] && o.docs[k].estado === 'recibido' ? o.docs[k].numero : ''; }).filter(Boolean).join(', '); }
+    function fac(id, numero, em, c, lista, dias, fp, pagos, extra) {
+      var nt = lista.reduce(function (a, o) { return a + netoQ(o.cotizacion); }, 0), iva = Math.round(nt * 0.19), diasFP = FORMAS_PAGO.filter(function (p) { return p.k === fp; })[0].dias;
+      var f = { id: id, numero: numero, emisoraId: em, clienteId: c, otIds: lista.map(function (o) { return o.id; }), fecha: ago(dias), neto: nt, netoOriginal: nt, ajusteMotivo: '', iva: iva, total: nt + iva,
+        formaPago: fp, vence: ago(dias - diasFP), oc: docs(lista, 'OC'), hes: docs(lista, 'HES'), estado: 'emitida', factoring: null, anulacion: null, pagos: [], excepcionDocs: null, user: 'u1', creada: ago(dias) };
+      (pagos || []).forEach(function (p) { f.pagos.push({ fecha: ago(p[0]), monto: Math.round(f.total * p[1]), medio: p[2], ref: p[3], user: 'u1', registrado: ago(p[0]) }); });
+      Object.keys(extra || {}).forEach(function (k) { f[k] = extra[k]; });
+      var pagado = f.pagos.reduce(function (a, p) { return a + p.monto; }, 0);
+      f.estado = f.factoring ? 'factoring' : pagado >= f.total ? 'pagada' : pagado > 0 ? 'parcial' : 'emitida';
+      var razon = EMISORAS.filter(function (x) { return x.id === em; })[0].razon;
+      lista.forEach(function (o) {
+        o.facturaId = id;
+        H(o, dias, 'u1', 'Factura emitida', 'Factura N° ' + numero + ' de ' + razon + ' · Total ' + money(f.total) + (lista.length > 1 ? ' · incluye ' + f.otIds.join(', ') : ''));
+        f.pagos.forEach(function (p) { H(o, (Date.now() - new Date(p.fecha)) / DAY, 'u1', 'Pago registrado', 'Factura N° ' + numero + ' · ' + money(p.monto) + ' · ' + p.medio + ' ' + p.ref); });
+        if (f.factoring) H(o, (Date.now() - new Date(f.factoring.fecha)) / DAY, 'u1', 'Factura cedida a factoring', 'Factura N° ' + numero + ' · ' + f.factoring.empresa);
+      });
+      facturas.push(f);
+    }
+    fac('fa1', 1001, 'em2', 'c2', hist.slice(0, 3), 125, '30', [[100, 0.4, 'Transferencia', 'TRF-55120']]);
+    fac('fa2', 2001, 'em1', 'c1', [hist[3]], 70, '60');
+    fac('fa3', 2002, 'em1', 'c3', [hist[4], hist[5]], 40, 'factoring', null, { factoring: { empresa: 'Factoring Andes S.A.', rut: '76.543.210-3', fecha: ago(38), user: 'u1' } });
+    fac('fa4', 2003, 'em1', 'c1', [hist[6]], 25, '30');
+    fac('fa5', 2004, 'em1', 'c3', [hist[7]], 80, '30', [[48, 1, 'Transferencia', 'TRF-90412']]);
+    fac('fa6', 1002, 'em2', 'c2', [hist[8]], 50, '90');
+
     var notifs = [
       { id: 'n1', to: 'u1', otId: ots[11].id, texto: 'Nueva solicitud de Alimentos Lircay S.A.', fecha: ago(0.6), leida: false },
       { id: 'n2', to: 'u1', otId: ots[12].id, texto: 'Nueva solicitud de Sanitaria Pehuén S.A.', fecha: ago(0.2), leida: false },
@@ -255,8 +304,8 @@ window.OT_CONF = (function () {
       { id: 'n6', to: 'k3', otId: ots[4].id, texto: 'Su equipo está listo para entrega. Coordine el despacho.', fecha: ago(1.5), leida: false },
       { id: 'n7', to: 'k2', otId: ots[2].id, texto: 'Su equipo fue despachado', fecha: ago(1), leida: false }
     ];
-    return { v: VERSION, emisoras: EMISORAS.map(function (x) { return JSON.parse(JSON.stringify(x)); }), clientes: clientes, users: users, equipos: equipos, ots: ots, notifs: notifs, bitacora: [], seq: n, seqTag: 2, catalogo: CATALOGO.map(function (x) { return JSON.parse(JSON.stringify(x)); }), valorUF: { valor: UF_DEMO, fecha: ago(1), user: 'u1' }, creado: new Date().toISOString() };
+    return { v: VERSION, emisoras: EMISORAS.map(function (x) { return JSON.parse(JSON.stringify(x)); }), clientes: clientes, users: users, equipos: equipos, ots: ots, facturas: facturas, notifs: notifs, bitacora: [], seq: n, seqTag: 2, catalogo: CATALOGO.map(function (x) { return JSON.parse(JSON.stringify(x)); }), valorUF: { valor: UF_DEMO, fecha: ago(1), user: 'u1' }, creado: new Date().toISOString() };
   }
 
-  return { SERVICIOS: SERVICIOS, CHECK: CHECK, PARAMS: PARAMS, UNITS: UNITS, FLOW: FLOW, ST: ST, DOCS: DOCS, DOC_EST: DOC_EST, CRIT: CRIT, FORMAS_PAGO: FORMAS_PAGO, CATALOGO: CATALOGO, EMISORAS: EMISORAS, VERSION: VERSION, seed: seed };
+  return { SERVICIOS: SERVICIOS, CHECK: CHECK, PARAMS: PARAMS, UNITS: UNITS, FLOW: FLOW, ST: ST, DOCS: DOCS, DOC_EST: DOC_EST, CRIT: CRIT, FORMAS_PAGO: FORMAS_PAGO, FAC_EST: FAC_EST, MEDIOS_PAGO: MEDIOS_PAGO, CATALOGO: CATALOGO, EMISORAS: EMISORAS, VERSION: VERSION, seed: seed };
 })();
