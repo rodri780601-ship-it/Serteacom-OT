@@ -349,6 +349,12 @@
     d.nc = d.nc || []; d.seqNC = d.seqNC || 1;
   };
 
+  MIG[7] = function (d) { // v7 → v8: maestros (tipos de equipo, marcas) y proveedores
+    // Los tipos y marcas ya escritos en equipos y catálogo se cargan al maestro, sin repetir nombres equivalentes
+    if (!d.maestros) d.maestros = C.maestrosDe(d.equipos, d.catalogo);
+    if (!d.proveedores) d.proveedores = C.PROVEEDORES.map(function (x) { return JSON.parse(JSON.stringify(x)); });
+  };
+
   function load() {
     var raw = null;
     try { raw = localStorage.getItem(KEY) || localStorage.getItem(OLDKEY); } catch (e) {}
@@ -421,6 +427,36 @@
   function log(o, accion, detalle) { o.historial.push({ fecha: nowISO(), user: ME.id, accion: accion, detalle: detalle || '' }); }
   // Bitácora general: cambios que no pertenecen a una orden (clientes, empresas emisoras, maestros)
   function logG(accion, detalle) { DB.bitacora.push({ fecha: nowISO(), user: ME.id, accion: accion, detalle: detalle || '' }); }
+
+  // ---------- Maestros: tipos de equipo y marcas
+  var AVISO = null; // avisos que se agregan al mensaje de éxito de un formulario
+  function avisar(t) { AVISO = AVISO ? AVISO + ' ' + t : t; }
+  var MAESTRO_TXT = { tipos: { uno: 'el tipo de equipo', nuevo: 'el tipo de equipo nuevo', lista: 'Tipos de equipo', campo: 'tipo' }, marcas: { uno: 'la marca', nuevo: 'la marca nueva', lista: 'Marcas', campo: 'marca' } };
+  function maestroOrden(lista) { return DB.maestros[lista].slice().sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); }); }
+  // Lista desplegable con los valores del maestro y «Otro…», que muestra un campo para escribir un valor nuevo
+  function selMaestro(name, lista, val, vacio) {
+    var items = maestroOrden(lista);
+    if (val && !items.some(function (x) { return x.nombre === val; })) items.push({ nombre: val });
+    return '<select name="' + name + '" data-otro><option value="">' + vacio + '</option>' + items.map(function (x) { return '<option' + (x.nombre === val ? ' selected' : '') + '>' + esc(x.nombre) + '</option>'; }).join('') +
+      '<option value="__otro">Otro…</option></select><input name="' + name + 'Otro" data-otrobox="' + name + '" hidden placeholder="Escriba el nuevo valor" style="margin-top:6px" aria-label="Nuevo valor">';
+  }
+  // Valida el valor elegido; aplicar() lo agrega al maestro si es nuevo (solo se llama cuando todo el formulario es válido).
+  // Si lo escrito en «Otro…» ya existe (sin mayúsculas, tildes ni espacios dobles) se reutiliza el registro existente con un aviso.
+  function resolverMaestro(f, campo, lista, req, actual) {
+    var T = MAESTRO_TXT[lista], v = (f[campo] || '').replace(/\s+/g, ' ').trim(), otro = v === '__otro';
+    if (otro) { v = (f[campo + 'Otro'] || '').replace(/\s+/g, ' ').trim(); if (!v) return err('Escriba ' + T.nuevo + ' o elija uno de la lista.'); }
+    if (!v) return req ? err('Seleccione ' + T.uno + '.') : { aplicar: function () { return ''; } };
+    var ex = DB.maestros[lista].filter(function (x) { return normTxt(x.nombre) === normTxt(v); })[0];
+    if (!ex && !otro && v !== actual) return err('Seleccione ' + T.uno + ' de la lista o elija «Otro…».');
+    return { aplicar: function () {
+      if (ex) { if (otro) avisar('Aviso: «' + v + '» ya existía como «' + ex.nombre + '»; se usó el registro existente.'); return ex.nombre; }
+      if (!otro) return v;
+      DB.maestros[lista].push({ id: (lista === 'tipos' ? 'mt' : 'mm') + Date.now(), nombre: v });
+      logG('Maestro: valor agregado', T.lista + ': «' + v + '»');
+      avisar('Se agregó «' + v + '» a ' + T.lista.toLowerCase() + '.');
+      return v;
+    } };
+  }
   // Describe los campos que cambiaron: «Campo: antes → después»
   function cambios(obj, nuevo, nombres) {
     return Object.keys(nombres).filter(function (k) { return String(obj[k] == null ? '' : obj[k]) !== String(nuevo[k] == null ? '' : nuevo[k]); })
@@ -479,7 +515,8 @@
       if (!f.falla) return 'Describa el estado del equipo al llegar y el trabajo solicitado.';
       var eid = f.equipoId, tag = null;
       if (eid === 'nuevo') {
-        if (!f.eTipo) return 'Indique al menos el tipo de equipo.';
+        var mt = resolverMaestro(f, 'eTipo', 'tipos', true); if (mt.error) return mt;
+        var mm = resolverMaestro(f, 'eMarca', 'marcas'); if (mm.error) return mm;
         if (f.tieneSerie !== 'si' && f.tieneSerie !== 'no') return 'Indique si el equipo tiene número de serie.';
         if (f.tieneSerie === 'si' && !f.eSerie) return 'Indique el número de serie o marque que el equipo no tiene serie legible.';
       } else if (!byId(DB.equipos, eid) || eq(eid).clienteId !== cid) return 'Seleccione un equipo del cliente o registre uno nuevo.';
@@ -488,7 +525,7 @@
         eid = 'e' + Date.now();
         var sinSerie = f.tieneSerie === 'no';
         if (sinSerie) tag = nuevoTagInterno();
-        DB.equipos.push({ id: eid, clienteId: cid, plantaId: vp.pl.id, tipo: f.eTipo, marca: f.eMarca || '', modelo: f.eModelo || '', serie: sinSerie ? '' : f.eSerie, sinSerie: sinSerie, tagInterno: tag, potencia: f.ePot || '', tension: f.eTen || '', tag: f.eTag || '', ubicacion: f.eUbi || vp.pl.nombre });
+        DB.equipos.push({ id: eid, clienteId: cid, plantaId: vp.pl.id, tipo: mt.aplicar(), marca: mm.aplicar(), modelo: f.eModelo || '', serie: sinSerie ? '' : f.eSerie, sinSerie: sinSerie, tagInterno: tag, potencia: f.ePot || '', tension: f.eTen || '', tag: f.eTag || '', ubicacion: f.eUbi || vp.pl.nombre });
       }
       var ot = otNueva(cid, eid, f, vp.pl, vp.emId), id = ot.id;
       ot.origen = 'recepcion';
@@ -520,9 +557,10 @@
       if (eid && eid !== 'nuevo' && (!byId(DB.equipos, eid) || eq(eid).clienteId !== cid)) return 'Seleccione un equipo del cliente o registre uno nuevo.';
       var gar = null; if (f.garantia) { gar = validaGarantia(f, cid, eid); if (gar.error) return gar; }
       if (eid === 'nuevo' || !eid) {
-        if (!f.eTipo) return 'Indique al menos el tipo de equipo.';
+        var mt = resolverMaestro(f, 'eTipo', 'tipos', true); if (mt.error) return mt;
+        var mm = resolverMaestro(f, 'eMarca', 'marcas'); if (mm.error) return mm;
         eid = 'e' + Date.now();
-        DB.equipos.push({ id: eid, clienteId: cid, plantaId: pl.id, tipo: f.eTipo, marca: f.eMarca || '', modelo: f.eModelo || '', serie: f.eSerie || '', potencia: f.ePot || '', tension: f.eTen || '', tag: f.eTag || '', ubicacion: f.eUbi || pl.nombre });
+        DB.equipos.push({ id: eid, clienteId: cid, plantaId: pl.id, tipo: mt.aplicar(), marca: mm.aplicar(), modelo: f.eModelo || '', serie: f.eSerie || '', potencia: f.ePot || '', tension: f.eTen || '', tag: f.eTag || '', ubicacion: f.eUbi || pl.nombre });
       }
       var files = Array.prototype.map.call(form.querySelector('[name=adj]').files || [], function (x) { return x.name; });
       var ot = otNueva(cid, eid, f, pl, emId), id = ot.id;
@@ -785,7 +823,8 @@
         min = Math.round(dec(f.potMin || '0') * fac * 10) / 10; max = Math.round(dec(f.potMax) * fac * 10) / 10;
         if (min > max) return 'Indique una potencia mínima menor o igual a la máxima.';
       }
-      var nuevo = { codigo: f.codigo.toUpperCase(), desc: f.desc, tipoEquipo: f.tipoEquipo || '', potMin: min, potMax: max, moneda: moneda, precio: moneda === 'UF' ? dec(f.precio) : monto(f.precio) };
+      var it0 = f.id && byId(DB.catalogo, f.id), mt = resolverMaestro(f, 'tipoEquipo', 'tipos', false, it0 ? it0.tipoEquipo : null); if (mt.error) return mt;
+      var nuevo = { codigo: f.codigo.toUpperCase(), desc: f.desc, tipoEquipo: mt.aplicar(), potMin: min, potMax: max, moneda: moneda, precio: moneda === 'UF' ? dec(f.precio) : monto(f.precio) };
       var it = f.id && byId(DB.catalogo, f.id);
       if (it) {
         var vis = function (x) { return { codigo: x.codigo, desc: x.desc, tipoEquipo: x.tipoEquipo, potMin: x.potMin == null ? '' : fmtDec(x.potMin), potMax: x.potMax == null ? '' : fmtDec(x.potMax), moneda: x.moneda, precio: fmtMon(x.precio, x.moneda) }; };
@@ -977,6 +1016,51 @@
       logG('Supervisor agregado', c.nombre + ' · ' + p.nombre + ' · ' + f.nombre);
       return 'Supervisor agregado.';
     },
+    // Maestro (tipos de equipo, marcas): sin duplicados; renombrar actualiza equipos y catálogo
+    maestro: function (o, f) {
+      var k = f.lista, T = MAESTRO_TXT[k]; if (!T) return 'Elija una lista válida.';
+      var nom = (f.nombre || '').replace(/\s+/g, ' ').trim(), L = DB.maestros[k];
+      if (!nom) return 'Escriba el nombre de ' + T.uno + '.';
+      var it = f.id && byId(L, f.id);
+      var dup = L.filter(function (x) { return x !== it && normTxt(x.nombre) === normTxt(nom); })[0];
+      if (dup) return err('Indique otro nombre: «' + dup.nombre + '» ya existe en ' + T.lista.toLowerCase() + ' (se comparan sin mayúsculas, tildes ni espacios repetidos).');
+      if (it) {
+        if (it.nombre === nom) return 'Elija algún dato para modificar: no hubo cambios.';
+        var ant = it.nombre, ne = 0, nk = 0;
+        DB.equipos.forEach(function (e) { if (normTxt(e[T.campo]) === normTxt(ant)) { e[T.campo] = nom; ne++; } });
+        if (k === 'tipos') DB.catalogo.forEach(function (c) { if (normTxt(c.tipoEquipo) === normTxt(ant)) { c.tipoEquipo = nom; nk++; } });
+        it.nombre = nom;
+        var det = ne + ' equipo(s)' + (k === 'tipos' ? ' y ' + nk + ' trabajo(s) del catálogo' : '') + ' actualizados';
+        logG('Maestro modificado', T.lista + ': «' + ant + '» → «' + nom + '» · ' + det);
+        UI.editMa = null;
+        return 'Nombre cambiado: ' + det + '.';
+      }
+      L.push({ id: (k === 'tipos' ? 'mt' : 'mm') + Date.now(), nombre: nom });
+      logG('Maestro: valor agregado', T.lista + ': «' + nom + '»');
+      return '«' + nom + '» agregado a ' + T.lista.toLowerCase() + '.';
+    },
+    proveedor: function (o, f) {
+      if (!f.razon) return 'Complete la razón social del proveedor.';
+      var re = rutErr(f.rut, 'del proveedor'); if (re) return err(re);
+      var dup = DB.proveedores.filter(function (x) { return x.id !== f.id && rutLimpio(x.rut) === rutLimpio(f.rut); })[0];
+      if (dup) return err('Indique otro RUT: ya está registrado el proveedor «' + dup.razon + '» con ese RUT.');
+      var dn = DB.proveedores.filter(function (x) { return x.id !== f.id && normTxt(x.razon) === normTxt(f.razon); })[0];
+      if (dn) return err('Indique otra razón social: ya existe el proveedor «' + dn.razon + '».');
+      if (f.email && !validEmail(f.email)) return 'Indique un correo válido para el proveedor.';
+      var nuevo = { razon: f.razon.replace(/\s+/g, ' '), rut: rutFmt(f.rut), giro: f.giro || '', contacto: f.contacto || '', email: f.email || '', telefono: f.telefono || '' };
+      var pv = f.id && byId(DB.proveedores, f.id);
+      if (pv) {
+        var ch = cambios(pv, nuevo, { razon: 'Razón social', rut: 'RUT', giro: 'Giro', contacto: 'Contacto', email: 'Correo', telefono: 'Teléfono' });
+        if (!ch.length) return 'Elija algún dato para modificar: no hubo cambios.';
+        Object.keys(nuevo).forEach(function (k) { pv[k] = nuevo[k]; });
+        logG('Proveedor modificado', pv.razon + ' · ' + ch.join(' · '));
+      } else {
+        nuevo.id = 'pv' + Date.now(); DB.proveedores.push(nuevo);
+        logG('Proveedor creado', nuevo.razon + ' · RUT ' + nuevo.rut);
+      }
+      UI.editPv = null;
+      return 'Proveedor guardado.';
+    },
     emisora: function (o, f) {
       if (!f.razon || !f.giro || !f.direccion) return 'Complete razón social, giro y dirección.';
       var re = rutErr(f.rut, 'de la empresa emisora'); if (re) return err(re);
@@ -1043,7 +1127,7 @@
 
   // Formularios que solo puede enviar el jefe de operaciones (se comprueba también al guardar, no solo al mostrar)
   var ST_PLAZO = ['ejecucion', 'revision', 'despacho', 'coordinado'];
-  var SOLO_JEFE = ['nc', 'factura', 'pago', 'factoring', 'anularFactura', 'plazo', 'catalogo', 'recepcionTaller', 'asignar', 'reasignar', 'rechazar', 'cotizar', 'aprobarQA', 'devolverQA', 'reaviso', 'despachar', 'cliente', 'clienteDatos', 'planta', 'supervisor', 'emisora', 'usuario'];
+  var SOLO_JEFE = ['nc', 'factura', 'pago', 'factoring', 'anularFactura', 'plazo', 'catalogo', 'recepcionTaller', 'asignar', 'reasignar', 'rechazar', 'cotizar', 'aprobarQA', 'devolverQA', 'reaviso', 'despachar', 'cliente', 'clienteDatos', 'planta', 'supervisor', 'emisora', 'usuario', 'maestro', 'proveedor'];
   function runForm(form) {
     var name = form.getAttribute('data-form'), o = getOT(form.getAttribute('data-id'));
     var f = {};
@@ -1054,13 +1138,14 @@
     if (fi && fi.files[0] && !form.__img) { miniatura(fi.files[0], 640, function (data) { form.__img = { nombre: fi.files[0].name, data: data }; runForm(form); }); return; }
     if (form.hasAttribute('data-id') && (!o || !canSee(o))) { toast('No tiene acceso a esta orden.'); return; }
     if (SOLO_JEFE.indexOf(name) >= 0 && ME.rol !== 'jefe') { toast('Esta acción es solo para el jefe de operaciones.'); return; }
+    AVISO = null;
     var r = ACT[name](o, f, form), isError;
     form.__img = null;
     if (r && r.error) { r = r.error; isError = true; }
     else isError = typeof r === 'string' && /^(Seleccione|Indique|Describa|Complete|Agregue|Registre|Quedan|Escriba|Elija)/.test(r);
     if (isError && name === 'clave') { var ce = form.querySelector('[data-loginerr]'); if (ce) { ce.textContent = r; ce.hidden = false; return; } }
     if (isError) { toast(r); return; }
-    save(); if (r) toast(r); render();
+    save(); if (r || AVISO) toast([r, AVISO].filter(Boolean).join(' ')); AVISO = null; render();
   }
 
   // Fotos: se reducen a miniaturas para caber en el almacenamiento del navegador
@@ -1194,8 +1279,8 @@
   function navItems() {
     var mine = visibleOTs(), act = mine.filter(active).length, turn = mine.filter(myTurn).length;
     if (ME.rol === 'jefe') return [['Operación'], ['#/', 'Panel', turn], ['#/tablero', 'Tablero'], ['#/ordenes', 'Órdenes de trabajo', act], ['#/nueva', 'Nueva orden'], ['#/recepcion', 'Recepción en taller'], ['#/documentos', 'Documentos pendientes', docsPend().length], ['#/nc', 'No conformidades', ncAbiertas().filter(ncVencida).length],
-      ['Comercial'], ['#/facturas', 'Facturas'], ['#/cobranza', 'Cuentas por cobrar', porCobrar().filter(function (fa) { return diasVencida(fa) > 0; }).length], ['#/catalogo', 'Catálogo de trabajos'],
-      ['Gestión'], ['#/equipos', 'Equipos'], ['#/clientes', 'Clientes'], ['#/emisoras', 'Empresas emisoras'], ['#/tecnicos', 'Técnicos'], ['#/usuarios', 'Usuarios y accesos'], ['#/bitacora', 'Bitácora'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
+      ['Comercial'], ['#/facturas', 'Facturas'], ['#/cobranza', 'Cuentas por cobrar', porCobrar().filter(function (fa) { return diasVencida(fa) > 0; }).length], ['#/catalogo', 'Catálogo de trabajos'], ['#/informe-mensual', 'Informe mensual'],
+      ['Gestión'], ['#/equipos', 'Equipos'], ['#/clientes', 'Clientes'], ['#/emisoras', 'Empresas emisoras'], ['#/maestros', 'Maestros'], ['#/tecnicos', 'Técnicos'], ['#/usuarios', 'Usuarios y accesos'], ['#/bitacora', 'Bitácora'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
     if (ME.rol === 'tecnico') return [['Mi trabajo'], ['#/', 'Mis trabajos', turn], ['#/ordenes', 'Todas mis órdenes', act], ['#/equipos', 'Historial de equipos'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
     return [['Mi cuenta'], ['#/', 'Inicio', turn], ['#/ordenes', 'Mis solicitudes', act], ['#/nueva', 'Nueva solicitud'], ['#/equipos', 'Mis equipos'], ['#/facturas', 'Mis facturas'], ['Cuenta'], ['#/clave', 'Cambiar contraseña']];
   }
@@ -1294,6 +1379,7 @@
       else if (UI.f.estado && UI.f.estado !== 'activas' && o.estado !== UI.f.estado) return false;
       if (UI.f.cliente && o.clienteId !== UI.f.cliente) return false;
       if (UI.f.tecnico && o.tecnicoId !== UI.f.tecnico) return false;
+      if (UI.f.prioridad && o.prioridad !== UI.f.prioridad) return false;
       if (q) { var e = eq(o.equipoId); if ((o.id + ' ' + e.tipo + ' ' + e.marca + ' ' + e.modelo + ' ' + e.serie + ' ' + e.tag + ' ' + (e.tagInterno || '') + ' ' + (o.recepcion ? o.recepcion.guia : '') + ' ' + cli(o.clienteId).nombre + ' ' + svc(o.servicio) + ' ' + docNum(o, 'OC') + ' ' + docNum(o, 'HES') + ' ' + docNum(o, 'SOLPED')).toLowerCase().indexOf(q) < 0) return false; }
       return true;
     });
@@ -1313,7 +1399,8 @@
       '<section class="panel"><div class="filters">' + sel('estado', states, UI.f.estado, 'Estado') +
       (ME.rol === 'jefe' ? sel('cliente', [['', 'Todos los clientes']].concat(DB.clientes.map(function (c) { return [c.id, c.nombre]; })), UI.f.cliente, 'Cliente') +
         sel('tecnico', [['', 'Todos los técnicos']].concat(DB.users.filter(function (u) { return u.rol === 'tecnico'; }).map(function (u) { return [u.id, u.nombre]; })), UI.f.tecnico, 'Técnico') : '') +
-      (UI.f.estado || UI.f.cliente || UI.f.tecnico || UI.f.q ? '<button class="btn btn-g btn-sm" data-act="clearf">Limpiar filtros</button>' : '') + '</div>' + (ME.rol === 'jefe' ? listByAssign(list) : otTable(list)) + '</section>';
+      sel('prioridad', [['', 'Todas las criticidades']].concat(C.CRIT.map(function (c) { return [c.k, c.t]; })), UI.f.prioridad || '', 'Criticidad') +
+      (UI.f.estado || UI.f.cliente || UI.f.tecnico || UI.f.prioridad || UI.f.q ? '<button class="btn btn-g btn-sm" data-act="clearf">Limpiar filtros</button>' : '') + '</div>' + (ME.rol === 'jefe' ? listByAssign(list) : otTable(list)) + '</section>';
   }
 
   // ---------- Tablero (jefe)
@@ -1365,8 +1452,8 @@
       '<label class="f">Fecha requerida' + fDate('fechaReq', tomorrow) + '</label>' +
       '<div class="full"><span class="f" style="font-size:13.5px;font-weight:600;display:block;margin-bottom:6px">Modalidad</span><div class="radio-cards"><label><input type="radio" name="modalidad" value="taller" checked><span><strong>En taller Serteacom</strong><br><span class="hint">Enviamos o retiramos el equipo.</span></span></label><label><input type="radio" name="modalidad" value="terreno"><span><strong>En terreno</strong><br><span class="hint">El trabajo se hace en nuestras instalaciones.</span></span></label></div></div></div></fieldset>' +
       '<fieldset><legend>Equipo</legend><div class="fgrid"><label class="f full"><span>Equipo <span class="req">*</span></span><select name="equipoId" required data-pickeq><option value="">Seleccione…</option>' + eqs.map(function (e) { return '<option value="' + e.id + '" data-cli="' + e.clienteId + '" data-planta="' + (e.plantaId || '') + '">' + eqName(e) + ' · Serie ' + esc(e.serie) + ' · TAG ' + esc(e.tag) + '</option>'; }).join('') + '<option value="nuevo">+ Registrar un equipo nuevo</option></select></label></div>' +
-      '<div class="fgrid" data-neweq hidden style="margin-top:14px"><label class="f"><span>Tipo de equipo <span class="req">*</span></span><input name="eTipo" list="tipos" placeholder="Ej.: Bomba sumergible"><datalist id="tipos"><option>Bomba sumergible</option><option>Bomba centrífuga</option><option>Motor eléctrico</option><option>Reductor</option><option>Motorreductor</option><option>Ventilador centrífugo</option><option>Ventilador axial</option><option>Generador</option></datalist></label>' +
-      '<label class="f">Marca<input name="eMarca"></label><label class="f">Modelo<input name="eModelo"></label><label class="f">N° de serie<input name="eSerie"></label><label class="f">Potencia<input name="ePot" placeholder="Ej.: 45 kW"></label><label class="f">Tensión<input name="eTen" placeholder="Ej.: 380 V"></label><label class="f">TAG o código interno<input name="eTag"></label><label class="f">Ubicación<input name="eUbi" placeholder="Planta, estación, faena"></label></div></fieldset>' + garantiaFields() +
+      '<div class="fgrid" data-neweq hidden style="margin-top:14px"><label class="f"><span>Tipo de equipo <span class="req">*</span></span>' + selMaestro('eTipo', 'tipos', '', 'Seleccione…') + '</label>' +
+      '<label class="f">Marca' + selMaestro('eMarca', 'marcas', '', 'Sin indicar') + '</label><label class="f">Modelo<input name="eModelo"></label><label class="f">N° de serie<input name="eSerie"></label><label class="f">Potencia<input name="ePot" placeholder="Ej.: 45 kW"></label><label class="f">Tensión<input name="eTen" placeholder="Ej.: 380 V"></label><label class="f">TAG o código interno<input name="eTag"></label><label class="f">Ubicación<input name="eUbi" placeholder="Planta, estación, faena"></label></div></fieldset>' + garantiaFields() +
       '<fieldset><legend>Detalle</legend><div class="fgrid"><label class="f full"><span>Descripción de la falla o del trabajo <span class="req">*</span></span><textarea name="falla" required placeholder="¿Qué síntomas presenta? ¿Desde cuándo? ¿Hubo algún evento (inundación, sobrecarga)?"></textarea></label>' +
       '<label class="f">N° de orden de compra (si ya la tiene)<input name="oc"></label><label class="f">Fotos o documentos<input type="file" name="adj" multiple accept="image/*,.pdf"><span class="hint">Fotos del equipo y de la placa.</span></label></div></fieldset>' +
       '<div class="row"><button class="btn btn-p" type="submit">Enviar solicitud</button><a class="btn btn-g" href="#/">Cancelar</a></div></form>';
@@ -1873,7 +1960,6 @@
     var q = normTxt(UI.catq || ''), list = DB.catalogo.filter(function (k) { return !q || normTxt(k.codigo + ' ' + k.desc + ' ' + k.tipoEquipo).indexOf(q) >= 0; })
       .sort(function (a, b) { return a.codigo.localeCompare(b.codigo); });
     var pg = paged(list, 'catalogo');
-    var tipos = []; DB.equipos.concat(DB.catalogo.map(function (k) { return { tipo: k.tipoEquipo }; })).forEach(function (e) { if (e.tipo && tipos.indexOf(e.tipo) < 0) tipos.push(e.tipo); });
     return head('Catálogo de trabajos', 'Trabajos tipo con precio neto en UF o en pesos, por tipo de equipo y rango de potencia. Se sugieren al preparar un presupuesto.') +
       '<div class="cols"><section class="panel"><form class="filters" data-catform><label class="sr" for="catq">Buscar</label><input id="catq" name="q" placeholder="Buscar por código, trabajo o tipo de equipo" value="' + esc(UI.catq || '') + '" style="flex:1 1 280px"><button class="btn btn-o btn-sm">Buscar</button>' + (UI.catq ? '<button type="button" class="btn btn-g btn-sm" data-act="catclear">Limpiar</button>' : '') + '</form>' +
       '<p class="small muted" style="margin:8px 0">' + list.length + ' trabajo(s)</p>' +
@@ -1883,7 +1969,7 @@
       '<aside class="panel"><h2 style="margin-bottom:12px">' + (ed ? 'Editar trabajo' : 'Agregar trabajo') + '</h2><form class="form" data-form="catalogo" novalidate><input type="hidden" name="id" value="' + esc(v.id || '') + '">' +
       '<label class="f"><span>Código <span class="req">*</span></span><input name="codigo" value="' + esc(v.codigo || '') + '"></label>' +
       '<label class="f"><span>Descripción <span class="req">*</span></span><input name="desc" value="' + esc(v.desc || '') + '"></label>' +
-      '<label class="f">Tipo de equipo<input name="tipoEquipo" list="cattipos" value="' + esc(v.tipoEquipo || '') + '" placeholder="Vacío = cualquier equipo"><datalist id="cattipos">' + tipos.map(function (t) { return '<option>' + esc(t) + '</option>'; }).join('') + '</datalist></label>' +
+      '<label class="f">Tipo de equipo' + selMaestro('tipoEquipo', 'tipos', v.tipoEquipo || '', 'Cualquier equipo') + '</label>' +
       '<div class="fgrid" style="grid-template-columns:1fr 1fr 90px;gap:8px"><label class="f">Potencia desde<input name="potMin" inputmode="decimal" value="' + (v.potMin != null ? fmtDec(v.potMin) : '') + '"></label><label class="f">hasta<input name="potMax" inputmode="decimal" value="' + (v.potMax != null ? fmtDec(v.potMax) : '') + '"></label><label class="f">Unidad<select name="unidad"><option>kW</option><option>HP</option></select></label></div>' +
       '<span class="hint">Grupo según potencia. Si la ingresa en HP se guarda en kW (1 HP = 0,7457 kW). Vacío = cualquier potencia.</span>' +
       '<div class="fgrid" style="grid-template-columns:120px 1fr;gap:8px"><label class="f">Moneda<select name="moneda"><option value="CLP"' + (v.moneda === 'CLP' ? ' selected' : '') + '>Pesos</option><option value="UF"' + (v.moneda === 'UF' ? ' selected' : '') + '>UF</option></select></label><label class="f"><span>Precio neto <span class="req">*</span></span><input name="precio" inputmode="decimal" value="' + (v.precio != null ? (v.moneda === 'UF' ? fmtDec(v.precio) : fmtN(v.precio)) : '') + '"></label></div>' +
@@ -2014,8 +2100,8 @@
       '<div class="stack" style="gap:6px;align-self:end"><label class="check"><input type="checkbox" name="yaEnTaller"> El equipo ya estaba en taller</label></div></div></fieldset>' +
       clientePlantaFields() +
       '<fieldset><legend>Equipo</legend><div class="fgrid"><label class="f full"><span>Equipo <span class="req">*</span></span><select name="equipoId" required data-pickeq><option value="">Seleccione…</option>' + eqs + '<option value="nuevo">+ Registrar un equipo nuevo</option></select><span class="hint">Se muestran los equipos del cliente elegido.</span></label></div>' +
-      '<div class="fgrid" data-neweq hidden style="margin-top:14px"><label class="f"><span>Tipo de equipo <span class="req">*</span></span><input name="eTipo" list="tipos"><datalist id="tipos"><option>Bomba sumergible</option><option>Bomba centrífuga</option><option>Motor eléctrico</option><option>Reductor</option><option>Motorreductor</option><option>Ventilador centrífugo</option><option>Generador</option></datalist></label>' +
-      '<label class="f">Marca<input name="eMarca"></label><label class="f">Modelo<input name="eModelo"></label>' +
+      '<div class="fgrid" data-neweq hidden style="margin-top:14px"><label class="f"><span>Tipo de equipo <span class="req">*</span></span>' + selMaestro('eTipo', 'tipos', '', 'Seleccione…') + '</label>' +
+      '<label class="f">Marca' + selMaestro('eMarca', 'marcas', '', 'Sin indicar') + '</label><label class="f">Modelo<input name="eModelo"></label>' +
       '<div class="full"><span class="flabel">¿Tiene número de serie legible? <span class="req">*</span></span><div class="radio-cards"><label><input type="radio" name="tieneSerie" value="si" checked data-tieneserie><span><strong>Sí</strong><br><span class="hint">Se registra el número de la placa.</span></span></label><label><input type="radio" name="tieneSerie" value="no" data-tieneserie><span><strong>No</strong><br><span class="hint">Se genera un TAG interno SRT-AAAA-NNNNN y una etiqueta con código QR.</span></span></label></div></div>' +
       '<label class="f" data-serieinput><span>N° de serie <span class="req">*</span></span><input name="eSerie"></label><label class="f">Potencia<input name="ePot" placeholder="Ej.: 45 kW o 60 HP"></label><label class="f">Tensión<input name="eTen" placeholder="Ej.: 380 V"></label><label class="f">TAG del cliente<input name="eTag"></label><label class="f">Ubicación<input name="eUbi"></label></div></fieldset>' + garantiaFields() +
       '<fieldset><legend>Trabajo</legend><div class="fgrid"><label class="f"><span>Servicio <span class="req">*</span></span><select name="servicio" required><option value="">Seleccione…</option>' + C.SERVICIOS.map(function (s) { return '<option value="' + s.k + '">' + s.t + '</option>'; }).join('') + '</select></label>' +
@@ -2060,6 +2146,77 @@
             return '<tr class="click" data-href="#/ot/' + o.id + '" data-tabgo="documentos" tabindex="0"><td><strong>' + o.id + '</strong></td><td>' + eqName(eq(o.equipoId)) + '</td><td>' + esc((planta(o.clienteId, o.plantaId) || {}).nombre || '—') + '</td><td>' + badge(o.estado) + '</td><td>' + fmtD(o.fechas.entregada) + '</td><td>' + docsFaltan(o).map(function (k) { return '<span class="badge doc-pendiente">' + k + '</span>'; }).join(' ') + '</td></tr>';
           }).join('') + '</tbody></table></div></section>';
       }).join('') + '</div>' + pg.nav : '<div class="empty">No hay documentos pendientes. Todas las órdenes tienen los documentos que exige su cliente.</div>');
+  }
+
+  // ---------- Maestros (jefe): tipos de equipo, marcas y proveedores
+  function viewMaestros() {
+    var ed = UI.editMa || {};
+    var lista = function (k) {
+      var T = MAESTRO_TXT[k], it = ed.lista === k ? byId(DB.maestros[k], ed.id) : null, items = maestroOrden(k), pg = paged(items, 'ma-' + k);
+      var uso = function (x) { return DB.equipos.filter(function (e) { return normTxt(e[T.campo]) === normTxt(x.nombre); }).length + (k === 'tipos' ? ' / ' + DB.catalogo.filter(function (c) { return normTxt(c.tipoEquipo) === normTxt(x.nombre); }).length : ''); };
+      return '<section class="panel"><div class="panel-head"><h2>' + T.lista + ' <span class="count-pill">' + items.length + '</span></h2></div>' +
+        '<form class="form" data-form="maestro" style="margin:10px 0"><input type="hidden" name="lista" value="' + k + '"><input type="hidden" name="id" value="' + (it ? it.id : '') + '">' +
+        '<div class="row"><label class="sr" for="ma-' + k + '">' + (it ? 'Nuevo nombre' : 'Agregar') + '</label><input id="ma-' + k + '" name="nombre" value="' + esc(it ? it.nombre : '') + '" placeholder="' + (k === 'tipos' ? 'Nuevo tipo de equipo' : 'Nueva marca') + '" style="flex:1 1 200px"><button class="btn btn-p btn-sm">' + (it ? 'Renombrar' : 'Agregar') + '</button>' +
+        (it ? '<button type="button" class="btn btn-g btn-sm" data-act="editma" data-lista="" data-mid="">Cancelar</button>' : '') + '</div>' +
+        (it ? '<span class="hint">El nuevo nombre se aplica a los equipos' + (k === 'tipos' ? ' y a los trabajos del catálogo' : '') + ' que hoy dicen «' + esc(it.nombre) + '».</span>' : '<span class="hint">No se aceptan nombres repetidos (se comparan sin mayúsculas, tildes ni espacios dobles).</span>') + '</form>' +
+        '<div class="table-wrap"><table><thead><tr><th>Nombre</th><th>' + (k === 'tipos' ? 'Equipos / catálogo' : 'Equipos') + '</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>' + pg.rows.map(function (x) {
+          return '<tr><td>' + esc(x.nombre) + '</td><td>' + uso(x) + '</td><td><button type="button" class="btn btn-o btn-sm" data-act="editma" data-lista="' + k + '" data-mid="' + x.id + '">Renombrar</button></td></tr>';
+        }).join('') + '</tbody></table></div>' + pg.nav + '</section>';
+    };
+    var pe = UI.editPv ? byId(DB.proveedores, UI.editPv) : null, v = pe || {}, pgp = paged(DB.proveedores, 'proveedores');
+    var inp = function (n, l, req, ph) { return '<label class="f"><span>' + l + (req ? ' <span class="req">*</span>' : '') + '</span><input name="' + n + '" value="' + esc(v[n] || '') + '"' + (ph ? ' placeholder="' + ph + '"' : '') + '></label>'; };
+    return head('Maestros', 'Listas comunes para que todos escriban igual: tipos de equipo, marcas y proveedores. Los formularios de equipos, recepción y catálogo usan estas listas.') +
+      '<div class="grid" style="--min:320px;margin-bottom:18px">' + lista('tipos') + lista('marcas') + '</div>' +
+      '<div class="cols"><section class="panel"><h2 style="margin-bottom:10px">Proveedores <span class="count-pill">' + DB.proveedores.length + '</span></h2><div class="table-wrap"><table><thead><tr><th>Razón social</th><th>RUT</th><th>Giro</th><th>Contacto</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>' + pgp.rows.map(function (p) {
+        return '<tr><td><strong>' + esc(p.razon) + '</strong></td><td class="nowrap">' + esc(p.rut) + '</td><td>' + esc(p.giro || '—') + '</td><td>' + esc(p.contacto || '—') + (p.email ? '<span class="sub">' + esc(p.email) + '</span>' : '') + (p.telefono ? '<span class="sub">' + esc(p.telefono) + '</span>' : '') + '</td><td><button type="button" class="btn btn-o btn-sm" data-act="editpv" data-pid="' + p.id + '">Editar</button></td></tr>';
+      }).join('') + (DB.proveedores.length ? '' : '<tr><td colspan="5" class="muted">Sin proveedores.</td></tr>') + '</tbody></table></div>' + pgp.nav + '</section>' +
+      '<aside class="panel"><h2 style="margin-bottom:12px">' + (pe ? 'Editar proveedor' : 'Agregar proveedor') + '</h2><form class="form" data-form="proveedor" novalidate><input type="hidden" name="id" value="' + esc(v.id || '') + '">' +
+      inp('razon', 'Razón social', true) + inp('rut', 'RUT', true, '76.123.456-0') + '<span class="hint">Se valida el dígito verificador. No se puede repetir.</span>' + inp('giro', 'Giro') + inp('contacto', 'Contacto') + inp('email', 'Correo') + inp('telefono', 'Teléfono') +
+      '<div class="row"><button class="btn btn-p">Guardar</button>' + (pe ? '<button type="button" class="btn btn-g" data-act="editpv" data-pid="">Cancelar edición</button>' : '') + '</div></form></aside></div>';
+  }
+
+  // ---------- Informe mensual de control (jefe)
+  // Órdenes entregadas en el mes según la fecha real de entrega (despacho o retiro), no la de creación
+  function fechaSalida(o) { return (o.despacho && o.despacho.fechaEntrega) || o.fechas.entregada || null; }
+  function informeMensual() {
+    var F = UI.im || {}, max = hoy().slice(0, 7), mes = F.mes, aviso = '';
+    if (!/^\d{4}-\d{2}$/.test(mes || '') || mes < '2015-01' || mes > max) { if (mes) aviso = 'Mes fuera de rango (enero de 2015 al mes actual): se muestra el mes actual.'; mes = max; }
+    var list = DB.ots.filter(function (o) { var fs = fechaSalida(o); return fs && ['entregada', 'cerrada'].indexOf(o.estado) >= 0 && isoDia(fs).slice(0, 7) === mes && (!F.emisora || o.emisoraId === F.emisora); })
+      .sort(function (a, b) { return new Date(fechaSalida(a)) - new Date(fechaSalida(b)); });
+    return { mes: mes, F: F, list: list, aviso: aviso };
+  }
+  function filaInforme(o) {
+    var e = eq(o.equipoId), q = o.cotizacion, apr = !!(q && q.respuesta && q.respuesta.aprobada), fa = facDe(o);
+    return { o: o, equipo: [e.tipo, e.marca, e.modelo].filter(function (x) { return x && x !== '—'; }).join(' '), fecha: fechaSalida(o), guia: (o.despacho && o.despacho.guia) || '', pres: apr ? neto(q) : null, fa: fa, saldo: fa ? saldo(fa) : null };
+  }
+  function viewInformeMensual() {
+    var r = informeMensual(), filas = r.list.map(filaInforme), pg = paged(filas, 'im'), facs = {};
+    filas.forEach(function (x) { if (x.fa) facs[x.fa.id] = x.fa; });
+    var fu = Object.keys(facs).map(function (k) { return facs[k]; });
+    var tPres = filas.reduce(function (a, x) { return a + (x.pres || 0); }, 0), tFac = fu.reduce(function (a, fa) { return a + fa.total; }, 0), tSal = fu.reduce(function (a, fa) { return a + saldo(fa); }, 0);
+    var sinFac = filas.filter(function (x) { return !x.fa && !x.o.resultado && x.pres > 0; }).length;
+    var nMes = new Date(r.mes + '-15T12:00').toLocaleDateString('es-CL', { month: 'long', year: 'numeric' });
+    return head('Informe mensual de control', 'Órdenes entregadas en ' + nMes + ' según la fecha real de entrega, con presupuesto aprobado, documentos del cliente, factura y estado de pago.', '<button class="btn btn-o" data-act="csvim">Exportar CSV</button>') +
+      '<section class="panel" style="margin-bottom:18px"><div class="filters"><label class="small" for="im-mes">Mes</label><input type="month" id="im-mes" data-fgrupo="im" data-fname="mes" value="' + r.mes + '" min="2015-01" max="' + hoy().slice(0, 7) + '">' +
+      filtroSel('im', 'emisora', [['', 'Todas las empresas emisoras']].concat(DB.emisoras.map(function (e) { return [e.id, e.razon]; })), r.F.emisora || '', 'Empresa emisora') +
+      (r.F.mes || r.F.emisora ? '<button class="btn btn-g btn-sm" data-act="clearim">Limpiar filtros</button>' : '') + '</div>' + (r.aviso ? '<div class="note warn" style="margin-top:10px">' + r.aviso + '</div>' : '') + '</section>' +
+      '<div class="grid" style="--min:180px;margin-bottom:18px"><div class="kpi"><b>' + filas.length + '</b><span>Órdenes entregadas</span></div><div class="kpi"><b>' + money(tPres) + '</b><span>Presupuestos aprobados (neto)</span></div><div class="kpi"><b>' + money(tFac) + '</b><span>Facturado (' + fu.length + ' factura(s), con IVA)</span></div><div class="kpi ' + (tSal ? 'or' : '') + '"><b>' + money(tSal) + '</b><span>Saldo por cobrar</span></div><div class="kpi ' + (sinFac ? 'bad' : 'ok') + '"><b>' + sinFac + '</b><span>Entregadas sin facturar</span></div></div>' +
+      '<section class="panel"><div class="table-wrap"><table><thead><tr><th>OT</th><th>Cliente</th><th>Equipo</th><th>Fecha de entrega</th><th>Guía</th><th>Presupuesto aprobado</th><th>OC</th><th>HES</th><th>Factura</th><th>Estado de pago</th><th>Saldo</th></tr></thead><tbody>' +
+      pg.rows.map(function (x) {
+        var o = x.o, multi = x.fa && x.fa.otIds.length > 1;
+        return '<tr class="click" data-href="#/ot/' + o.id + '" tabindex="0"><td class="nowrap"><strong>' + o.id + '</strong>' + resBadge(o) + '</td><td>' + esc(cli(o.clienteId).nombre) + '</td><td>' + esc(x.equipo) + '</td><td class="nowrap">' + fmtD(x.fecha) + '</td><td class="nowrap">' + esc(x.guia || (o.despacho && o.despacho.tipo === 'retiro' ? 'Retiro' : '—')) + '</td>' +
+          '<td class="nowrap">' + (x.pres != null ? money(x.pres) : '<span class="muted">—</span>') + '</td><td class="nowrap">' + esc(docNum(o, 'OC') || '—') + '</td><td class="nowrap">' + esc(docNum(o, 'HES') || '—') + '</td>' +
+          '<td class="nowrap">' + (x.fa ? '<a href="#/factura/' + x.fa.id + '">N° ' + esc(x.fa.numero) + '</a>' + (multi ? '<span class="sub">' + x.fa.otIds.length + ' órdenes</span>' : '') : (o.resultado ? '<span class="muted">No aplica</span>' : '<span class="bad-txt">Sin factura</span>')) + '</td>' +
+          '<td>' + (x.fa ? facBadge(x.fa) : '—') + '</td><td class="nowrap">' + (x.fa ? money(x.saldo) : '—') + '</td></tr>';
+      }).join('') + (filas.length ? '' : '<tr><td colspan="11" class="muted">No hay órdenes entregadas en ' + nMes + (r.F.emisora ? ' para esta empresa emisora' : '') + '.</td></tr>') + '</tbody></table></div>' + pg.nav +
+      (fu.some(function (fa) { return fa.otIds.length > 1; }) ? '<p class="hint" style="margin-top:8px">Una factura con varias órdenes muestra su saldo en cada fila, pero se suma una sola vez en los totales.</p>' : '') + '</section>';
+  }
+  function csvInforme() {
+    var r = informeMensual();
+    download('informe-mensual-' + r.mes + (r.F.emisora ? '-' + rutLimpio(emisora(r.F.emisora).rut) : '') + '.csv', [['OT', 'Cliente', 'RUT cliente', 'Equipo', 'Empresa emisora', 'Fecha de entrega', 'Guía de despacho', 'Resultado', 'Presupuesto aprobado (neto)', 'OC', 'HES', 'Factura', 'Total factura', 'Estado de pago', 'Saldo factura']].concat(r.list.map(filaInforme).map(function (x) {
+      var o = x.o;
+      return [o.id, cli(o.clienteId).nombre, cli(o.clienteId).rut, x.equipo, emisora(o.emisoraId).razon, isoDia(x.fecha), x.guia, o.resultado ? RESULTADOS[o.resultado] : 'Reparado', x.pres != null ? x.pres : '', docNum(o, 'OC'), docNum(o, 'HES'), x.fa ? x.fa.numero : '', x.fa ? x.fa.total : '', x.fa ? C.FAC_EST[x.fa.estado] : (o.resultado ? 'No aplica' : 'Sin factura'), x.fa ? x.saldo : ''];
+    })));
   }
 
   // ---------- Empresas emisoras (jefe)
@@ -2208,6 +2365,8 @@
       case 'presupuestar': v = ME.rol === 'jefe' ? viewPresupuestar(p[1]) : viewHome(); t = 'Presupuesto ' + (p[1] || ''); break;
       case 'presupuesto': v = viewPresupuesto(p[1]); t = 'Presupuesto ' + (p[1] || ''); break;
       case 'catalogo': v = ME.rol === 'jefe' ? viewCatalogo() : viewHome(); t = 'Catálogo de trabajos'; break;
+      case 'maestros': v = ME.rol === 'jefe' ? viewMaestros() : viewHome(); t = 'Maestros'; break;
+      case 'informe-mensual': v = ME.rol === 'jefe' ? viewInformeMensual() : viewHome(); t = 'Informe mensual de control'; break;
       case 'facturas': v = ME.rol !== 'tecnico' ? viewFacturas() : viewHome(); t = ME.rol === 'jefe' ? 'Facturas' : 'Mis facturas'; break;
       case 'factura': v = ME.rol !== 'tecnico' ? viewFactura(p[1]) : viewHome(); t = 'Factura'; break;
       case 'facturar': v = ME.rol === 'jefe' ? viewFacturar(p[1]) : viewHome(); t = 'Nueva factura'; break;
@@ -2278,6 +2437,10 @@
       if (a === 'addcat') { var kc = byId(DB.catalogo, act.getAttribute('data-cat')); if (kc) agregarCatalogo(act.closest('form'), kc); return; }
       if (a === 'addrow') { var fq = act.closest('form'), tq = document.createElement('tbody'); tq.innerHTML = qrow({}, fq.querySelector('[name=moneda][value=UF]').checked ? 'UF' : 'CLP'); fq.querySelector('[data-qitems]').appendChild(tq.firstChild); recalcPresupuesto(fq); fq.querySelector('[data-qitems] tr:last-child [data-q=desc]').focus(); return; }
       if (a === 'delrow') { var fr = act.closest('form'); act.closest('tr').remove(); recalcPresupuesto(fr); return; }
+      if (a === 'editma') { UI.editMa = act.getAttribute('data-mid') ? { lista: act.getAttribute('data-lista'), id: act.getAttribute('data-mid') } : null; render(); var mi = UI.editMa && document.getElementById('ma-' + UI.editMa.lista); if (mi) mi.focus(); return; }
+      if (a === 'editpv') { UI.editPv = act.getAttribute('data-pid') || null; render(); return; }
+      if (a === 'csvim') { csvInforme(); return; }
+      if (a === 'clearim') { UI.im = null; UI.pg = {}; render(); return; }
       if (a === 'editem') { UI.editEm = act.getAttribute('data-eid') || null; render(); window.scrollTo(0, 0); return; }
       if (a === 'showpass') { var pi = act.parentNode.querySelector('input'), sh = pi.type === 'password'; pi.type = sh ? 'text' : 'password'; act.textContent = sh ? 'Ocultar' : 'Mostrar'; act.setAttribute('aria-label', sh ? 'Ocultar contraseña' : 'Mostrar contraseña'); return; }
       if (a === 'notif') { UI.notif = !UI.notif; render(); return; }
@@ -2333,6 +2496,7 @@
     }
     if (t.hasAttribute('data-pickrol')) { Array.prototype.forEach.call(document.querySelectorAll('[data-rolfield]'), function (el) { el.hidden = el.getAttribute('data-rolfield') !== t.value; }); return; }
     if (t.hasAttribute('data-garantia')) { var gb = t.form.querySelector('[data-garbox]'); if (gb) gb.hidden = !t.checked; return; }
+    if (t.hasAttribute('data-otro')) { var ob = t.form.querySelector('[data-otrobox="' + t.name + '"]'); if (ob) { ob.hidden = t.value !== '__otro'; if (!ob.hidden) ob.focus(); } return; }
     if (t.hasAttribute('data-pickeq')) {
       var box = t.form.querySelector('[data-neweq]'); if (box) box.hidden = t.value !== 'nuevo';
       filtrarOpts(t.form.querySelector('[data-garsel]'), 'data-eq', t.value);

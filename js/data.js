@@ -88,7 +88,29 @@ window.OT_CONF = (function () {
     cat('k14', 'ENS-01', 'Ensayos eléctricos (aislación, índice de polarización, surge)', '', null, null, 'CLP', 120000),
     cat('k15', 'TRA-RM-01', 'Traslado de equipo ida y vuelta (Región Metropolitana)', '', null, null, 'CLP', 95000)
   ];
-  var VERSION = 7;
+  var VERSION = 8;
+
+  // Maestros: tipos de equipo y marcas (listas cerradas para evitar duplicados como «Bomba sumergible» / «bomba  sumergible»)
+  var TIPOS_EQ = ['Bomba sumergible', 'Bomba centrífuga', 'Bomba de drenaje', 'Motor eléctrico', 'Reductor', 'Motorreductor', 'Ventilador centrífugo', 'Ventilador axial', 'Generador'];
+  function normN(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); }
+  // Arma los maestros desde una lista base más lo que ya existe en equipos y catálogo (sin repetir nombres equivalentes)
+  function maestrosDe(equipos, catalogo) {
+    var m = { tipos: [], marcas: [] }, n = 0;
+    function add(lista, nombre) {
+      if (!nombre || nombre === '—' || m[lista].some(function (x) { return normN(x.nombre) === normN(nombre); })) return;
+      m[lista].push({ id: (lista === 'tipos' ? 'mt' : 'mm') + (++n), nombre: String(nombre).replace(/\s+/g, ' ').trim() });
+    }
+    TIPOS_EQ.forEach(function (t) { add('tipos', t); });
+    (equipos || []).forEach(function (e) { add('tipos', e.tipo); add('marcas', e.marca); });
+    (catalogo || []).forEach(function (k) { add('tipos', k.tipoEquipo); });
+    return m;
+  }
+  // Proveedores ficticios (RUT con dígito verificador válido)
+  var PROVEEDORES = [
+    { id: 'pv1', razon: 'Rodamientos del Pacífico Ltda.', rut: '76.200.300-7', giro: 'Venta de rodamientos y sellos', contacto: 'Andrea Fuentes', email: 'ventas@rodpacifico.example', telefono: '+56 2 2000 1001' },
+    { id: 'pv2', razon: 'Bobinados y Alambres Sur SpA', rut: '77.400.500-5', giro: 'Alambre esmaltado y aislantes', contacto: 'Héctor Lagos', email: 'contacto@alambresur.example', telefono: '+56 41 200 2002' },
+    { id: 'pv3', razon: 'Transportes Cordillera S.A.', rut: '78.600.700-3', giro: 'Transporte de carga', contacto: 'Marcela Ríos', email: 'despachos@tcordillera.example', telefono: '+56 9 0000 3003' }
+  ];
 
   var DAY = 864e5;
   function ago(d, h) { return new Date(Date.now() - d * DAY + (h || 0) * 36e5).toISOString(); }
@@ -344,8 +366,8 @@ window.OT_CONF = (function () {
       { id: 'n6', to: 'k3', otId: ots[4].id, texto: 'Su equipo está listo para entrega. Coordine el despacho.', fecha: ago(1.5), leida: false },
       { id: 'n7', to: 'k2', otId: ots[2].id, texto: 'Su equipo fue despachado', fecha: ago(1), leida: false }
     ];
-    return { v: VERSION, emisoras: EMISORAS.map(function (x) { return JSON.parse(JSON.stringify(x)); }), clientes: clientes, users: users, equipos: equipos, ots: ots, facturas: facturas, nc: ncs, seqNC: 5, notifs: notifs, bitacora: [], seq: n, seqTag: 2, catalogo: CATALOGO.map(function (x) { return JSON.parse(JSON.stringify(x)); }), valorUF: { valor: UF_DEMO, fecha: ago(1), user: 'u1' }, creado: new Date().toISOString() };
+    return { v: VERSION, emisoras: EMISORAS.map(function (x) { return JSON.parse(JSON.stringify(x)); }), clientes: clientes, users: users, equipos: equipos, ots: ots, facturas: facturas, nc: ncs, seqNC: 5, maestros: maestrosDe(equipos, CATALOGO), proveedores: PROVEEDORES.map(function (x) { return JSON.parse(JSON.stringify(x)); }), notifs: notifs, bitacora: [], seq: n, seqTag: 2, catalogo: CATALOGO.map(function (x) { return JSON.parse(JSON.stringify(x)); }), valorUF: { valor: UF_DEMO, fecha: ago(1), user: 'u1' }, creado: new Date().toISOString() };
   }
 
-  return { SERVICIOS: SERVICIOS, CHECK: CHECK, PARAMS: PARAMS, UNITS: UNITS, FLOW: FLOW, ST: ST, DOCS: DOCS, DOC_EST: DOC_EST, CRIT: CRIT, FORMAS_PAGO: FORMAS_PAGO, FAC_EST: FAC_EST, MEDIOS_PAGO: MEDIOS_PAGO, NC_ORIGEN: NC_ORIGEN, NC_TIPO: NC_TIPO, NC_ESTADO: NC_ESTADO, NC_PROCESOS: NC_PROCESOS, CATALOGO: CATALOGO, EMISORAS: EMISORAS, VERSION: VERSION, seed: seed };
+  return { SERVICIOS: SERVICIOS, CHECK: CHECK, PARAMS: PARAMS, UNITS: UNITS, FLOW: FLOW, ST: ST, DOCS: DOCS, DOC_EST: DOC_EST, CRIT: CRIT, FORMAS_PAGO: FORMAS_PAGO, FAC_EST: FAC_EST, MEDIOS_PAGO: MEDIOS_PAGO, NC_ORIGEN: NC_ORIGEN, NC_TIPO: NC_TIPO, NC_ESTADO: NC_ESTADO, NC_PROCESOS: NC_PROCESOS, CATALOGO: CATALOGO, EMISORAS: EMISORAS, PROVEEDORES: PROVEEDORES, maestrosDe: maestrosDe, VERSION: VERSION, seed: seed };
 })();
