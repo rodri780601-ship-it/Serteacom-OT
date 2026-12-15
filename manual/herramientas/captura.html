@@ -4,7 +4,9 @@
        u     id del usuario con que se ingresa (u1, t1, k1…); sin u se queda en la página de ingreso
        r     ruta a mostrar (por ejemplo #/ordenes o #/ot/OT-2026-0139)
        tab   pestaña del detalle de la orden a abrir
-       pre   escenario: login (perfil y usuario elegidos), reset (contraseña restablecida), nuevaeq
+       pre   escenario: login (perfil y usuario elegidos), reset (contraseña restablecida), nuevaeq,
+             recepcion, presupuesto y facturar (formularios con datos), mes (informe de un mes con
+             facturas) y etiqueta (código QR con una dirección de ejemplo)
        sel   selector CSS del elemento a recortar; su rectángulo queda en el elemento #rect
        hasta selector (dentro de sel) donde termina el recorte
        pad   margen alrededor del elemento recortado, en píxeles
@@ -41,6 +43,35 @@
   if (pre === 'login') { $('input[name=perfil][value=tecnico]').click(); $('[data-pickuser=t3]').click(); document.activeElement.blur(); }
   if (pre === 'reset') { $('[data-uid=t3]').click(); }
   if (pre === 'nuevaeq') { var s = $('[data-pickeq]'); s.value = 'nuevo'; s.dispatchEvent(new Event('change', { bubbles: true })); }
+  function poner(f, n, v) {
+    var c = f.querySelector('[name="' + n + '"]');
+    if (c.type === 'radio') { c = f.querySelector('[name="' + n + '"][value="' + v + '"]'); c.checked = true; } else c.value = v;
+    c.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  if (pre === 'recepcion') {
+    var fr = $('[data-form=recepcionTaller]');
+    [['guia', 'GD-60231'], ['clienteId', 'c2'], ['plantaId', 'p4'], ['supervisorId', 's5'], ['equipoId', 'nuevo'], ['eTipo', 'Motor eléctrico'], ['eMarca', 'Marca C'], ['tieneSerie', 'no'],
+      ['ePot', '75 HP'], ['eTen', '380 V'], ['servicio', 'motores'], ['prioridad', 'urgente'], ['tecnicoId', 't1'], ['falla', 'Llega con golpes en la carcasa y la placa ilegible. El cliente informa ruido y sobretemperatura.']].forEach(function (x) { poner(fr, x[0], x[1]); });
+  }
+  if (pre === 'presupuesto') {
+    var fp = $('[data-form=cotizar]');
+    poner(fp, 'moneda', 'UF');
+    while (fp.querySelector('[data-act=delrow]')) fp.querySelector('[data-act=delrow]').click();
+    fp.querySelectorAll('[data-act=addcat]').forEach(function (b, i) { if (i < 2) b.click(); });
+    var rec = fp.querySelector('.qrow [data-q=rec]'), pct = fp.querySelector('.qrow [data-q=pct]');
+    rec.checked = true; pct.value = '10';
+    [rec, pct].forEach(function (c) { c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true })); });
+  }
+  if (pre === 'facturar') {
+    poner($('[data-form=factura]') || document, 'emisoraId', 'em1'); poner($('[data-form=factura]') || document, 'clienteId', 'c1');
+    document.querySelectorAll('[data-facot]').forEach(function (c) { c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); });
+  }
+  if (pre === 'mes') {
+    var om = JSON.parse(localStorage.getItem('serteacom-ot')).ots.filter(function (o) { return o.id === 'OT-2026-0101'; })[0], im = $('#im-mes');
+    im.value = om.despacho.fechaEntrega.slice(0, 7); im.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  // La etiqueta real apunta a la carpeta donde está abierto el sistema: en el manual se usa una dirección de ejemplo
+  if (pre === 'etiqueta') Array.prototype.slice.call(document.querySelectorAll('.etiqueta svg'), -1)[0].outerHTML =OT_QR.svg('https://ot.serteacom.example/#/equipo/e9', { escala: 3, etiqueta: 'Código QR de ejemplo' });
   if (document.activeElement) document.activeElement.blur();
   window.scrollTo(0, 0);
   var sel = q.get('sel'), el = sel ? $(sel) : null, pad = +(q.get('pad') || 0);

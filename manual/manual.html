@@ -96,15 +96,15 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
     <h1>Manual de uso del sistema de órdenes de trabajo</h1>
     <p class="sub">Guía detallada para el jefe de operaciones, los técnicos y los clientes</p>
     <div class="perfiles">
-      <div><b>Jefe de operaciones</b>Asigna, cotiza, controla la calidad, coordina la entrega y administra usuarios.</div>
+      <div><b>Jefe de operaciones</b>Recibe equipos, asigna, presupuesta, controla la calidad, factura, cobra y administra el sistema.</div>
       <div><b>Técnico</b>Recibe el equipo, diagnostica, ejecuta el trabajo y registra todo lo que hace.</div>
-      <div><b>Cliente</b>Solicita trabajos, aprueba cotizaciones, coordina la entrega y evalúa el servicio.</div>
+      <div><b>Cliente</b>Solicita trabajos, aprueba presupuestos, coordina la entrega, evalúa el servicio y revisa sus facturas.</div>
     </div>
   </div>
   <div>
-    <div class="aviso"><b>MAQUETA FUNCIONAL</b>Este manual describe la maqueta de demostración de la propuesta de sistema de órdenes de trabajo para Serteacom. No es el sistema en producción: las empresas, personas, equipos y montos son ficticios.</div>
+    <div class="aviso"><b>MAQUETA FUNCIONAL</b>Este manual describe la maqueta de demostración de la propuesta de sistema de órdenes de trabajo para Serteacom. No es el sistema en producción: las empresas, personas, RUT, equipos y montos son ficticios, y las facturas no tienen validez tributaria.</div>
     <p></p>
-    <div class="pie"><span>Versión 1.0 · Diciembre de 2026</span><span>Serteacom OT · Trazabilidad de trabajos</span></div>
+    <div class="pie"><span>Versión 2.0 · Diciembre de 2026</span><span>Serteacom OT · Trazabilidad de trabajos</span></div>
   </div>
 </section>
 
@@ -122,16 +122,16 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
 
   <h2 id="c1-1">1.1 Qué es el sistema</h2>
   <p>Serteacom OT es un sistema de trazabilidad de órdenes de trabajo (OT) para los servicios de reparación y mantención de equipos industriales: bombas, motores eléctricos, bobinados, reductores, ventiladores, mecánica de precisión, análisis de vibraciones, balanceo, alineación, ensayos eléctricos, automatización y servicios en terreno.</p>
-  <p>Reúne en un solo lugar todo lo que ocurre con cada trabajo: quién lo pidió, qué equipo es, qué se diagnosticó, cuánto cuesta, quién lo ejecutó, qué mediciones y repuestos se registraron, cuándo se entregó y cómo lo evaluó el cliente.</p>
+  <p>Reúne en un solo lugar todo lo que ocurre con cada trabajo: quién lo pidió, qué equipo es, qué se diagnosticó, cuánto cuesta, quién lo ejecutó, qué mediciones y repuestos se registraron, cuándo se entregó, cómo lo evaluó el cliente y si ya se facturó y se pagó.</p>
   <div class="nota aviso"><b>Esta versión es una maqueta funcional</b>Sirve para demostrar la propuesta. Todo funciona dentro del navegador: los datos se guardan solo en el equipo y el navegador donde se usa, y los correos se simulan (quedan registrados en la orden, pero no se envían). Para usarla, abra el archivo <code>index.html</code> con Chrome, Edge o Firefox.</div>
 
   <h2 id="c1-2">1.2 Perfiles de usuario</h2>
   <p>Cada persona ingresa con un perfil. El perfil define qué ve y qué puede hacer.</p>
   <table>
     <tr><th style="width:24%">Perfil</th><th style="width:40%">Qué hace</th><th>Qué ve</th></tr>
-    <tr><td>Jefe de operaciones</td><td>Asigna técnicos, prepara cotizaciones, hace el control de calidad, coordina y registra la entrega, y administra clientes, técnicos y usuarios.</td><td>Todas las órdenes, el tablero, los indicadores, la trazabilidad completa y la bitácora del sistema.</td></tr>
-    <tr><td>Técnico</td><td>Recibe el equipo, diagnostica, ejecuta el trabajo, registra mediciones, repuestos, horas, fotos y avance, y envía el trabajo a control de calidad.</td><td>Solo las órdenes que tiene asignadas y el historial de los equipos.</td></tr>
-    <tr><td>Cliente</td><td>Crea solicitudes, aprueba o rechaza cotizaciones, coordina la entrega, confirma la recepción y evalúa el servicio.</td><td>Solo las órdenes de su empresa, en 7 etapas simplificadas. No ve el avance interno ni el control de calidad.</td></tr>
+    <tr><td>Jefe de operaciones</td><td>Recibe equipos, asigna técnicos, prepara presupuestos, hace el control de calidad, registra la entrega, factura, controla la cobranza y administra los datos del sistema.</td><td>Todas las órdenes, el tablero, los indicadores, las facturas, las no conformidades, la trazabilidad y la bitácora del sistema.</td></tr>
+    <tr><td>Técnico</td><td>Recibe el equipo, diagnostica, ejecuta el trabajo, registra mediciones, repuestos, horas, fotos y avance, y envía el trabajo a control de calidad.</td><td>Solo las órdenes que tiene asignadas y el historial de los equipos. No ve precios, facturas ni no conformidades.</td></tr>
+    <tr><td>Cliente</td><td>Crea solicitudes, aprueba o rechaza presupuestos, registra sus documentos, coordina la entrega, confirma la recepción y evalúa el servicio.</td><td>Solo las órdenes y facturas de su empresa, en 7 etapas simplificadas. No ve el avance interno, el control de calidad ni los recargos.</td></tr>
   </table>
 
   <h2 id="c1-3">1.3 Ciclo de vida de una orden</h2>
@@ -141,28 +141,34 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
     <tr><td>1</td><td>Nueva solicitud</td><td>El cliente (u operaciones) registró la solicitud.</td><td>Jefe de operaciones</td></tr>
     <tr><td>2</td><td>Asignada</td><td>Se aceptó la solicitud y se asignó un técnico.</td><td>Técnico</td></tr>
     <tr><td>3</td><td>En diagnóstico</td><td>El técnico recibió el equipo y lo está diagnosticando.</td><td>Técnico</td></tr>
-    <tr><td>4</td><td>Cotización en preparación</td><td>Con el diagnóstico, operaciones prepara la cotización.</td><td>Jefe de operaciones</td></tr>
-    <tr><td>5</td><td>Esperando aprobación</td><td>El cliente debe aprobar o rechazar la cotización.</td><td>Cliente</td></tr>
+    <tr><td>4</td><td>Presupuesto en preparación</td><td>Con el diagnóstico, operaciones prepara el presupuesto.</td><td>Jefe de operaciones</td></tr>
+    <tr><td>5</td><td>Esperando aprobación</td><td>El cliente debe aprobar o rechazar el presupuesto.</td><td>Cliente</td></tr>
     <tr><td>6</td><td>En ejecución</td><td>El técnico ejecuta el trabajo aprobado.</td><td>Técnico</td></tr>
     <tr><td>7</td><td>Control de calidad</td><td>Operaciones revisa el trabajo terminado.</td><td>Jefe de operaciones</td></tr>
     <tr><td>8</td><td>Lista para entrega</td><td>El equipo está listo; el cliente debe coordinar la entrega.</td><td>Cliente</td></tr>
     <tr><td>9</td><td>Entrega coordinada</td><td>Hay fecha y modalidad; operaciones registra el despacho.</td><td>Jefe de operaciones</td></tr>
     <tr><td>10</td><td>Entregada</td><td>El equipo fue entregado; el cliente confirma la recepción.</td><td>Cliente</td></tr>
-    <tr><td>11</td><td>Cerrada</td><td>Trabajo terminado, evaluado y con garantía vigente.</td><td>—</td></tr>
+    <tr><td>11</td><td>Cerrada</td><td>Trabajo terminado. Si el equipo se reparó, corre la garantía.</td><td>—</td></tr>
   </table>
-  <p>Además, una solicitud puede quedar <b>Rechazada</b> (operaciones no la acepta) o <b>Cancelada</b> (la cancela el cliente antes de ser aceptada, u operaciones durante la cotización). El control de calidad puede <b>devolver</b> el trabajo al técnico, y el cliente puede <b>rechazar</b> la cotización para que se prepare una nueva.</p>
+  <p>Además, una solicitud puede quedar <b>Rechazada</b> (operaciones no la acepta) o <b>Cancelada</b> (la cancela el cliente antes de ser aceptada, u operaciones mientras prepara el presupuesto). El control de calidad puede <b>devolver</b> el trabajo al técnico, y el cliente puede <b>rechazar</b> el presupuesto para que se prepare uno nuevo.</p>
+  <p>Una orden también puede terminar <b>De baja</b> (sin reparación posible) o <b>Devuelta sin reparar</b>. En ambos casos se salta la ejecución y el control de calidad, y pasa a la entrega (ver 4.12). Los equipos que llegan al taller sin solicitud previa ingresan por <b>Recepción en taller</b> (ver 4.5).</p>
 
   <h2 id="c1-4">1.4 Conceptos usados en el manual</h2>
   <table>
     <tr><th style="width:28%">Término</th><th>Significado</th></tr>
     <tr><td>Orden de trabajo (OT)</td><td>Registro de un trabajo, con número único del tipo <code>OT-2026-0137</code>.</td></tr>
-    <tr><td>TAG</td><td>Código interno con que el cliente identifica el equipo en su planta.</td></tr>
-    <tr><td>Orden de compra (OC)</td><td>Número de compra del cliente que respalda la cotización aprobada.</td></tr>
+    <tr><td>TAG</td><td>Código con que el cliente identifica el equipo en su planta. Si el equipo no tiene serie legible, Serteacom le asigna un TAG interno que comienza con <code>SRT</code>.</td></tr>
+    <tr><td>Orden de compra (OC)</td><td>Número de compra del cliente que respalda el presupuesto aprobado.</td></tr>
+    <tr><td>SOLPED y HES</td><td>Solicitud de pedido y hoja de entrada de servicio: documentos que algunos clientes exigen para aceptar una factura.</td></tr>
+    <tr><td>Empresa emisora</td><td>Razón social de Serteacom que emite la orden, el presupuesto y la factura.</td></tr>
+    <tr><td>Presupuesto</td><td>Propuesta con precio, plazo y condiciones, con número del tipo <code>PRE-0138</code>. Puede estar en pesos o en UF.</td></tr>
     <tr><td>Modalidad</td><td><b>En taller</b> (el equipo se trae a Serteacom) o <b>en terreno</b> (el trabajo se hace donde está el equipo).</td></tr>
-    <tr><td>Prioridad</td><td>Normal, Alta o Crítica (equipo detenido sin respaldo).</td></tr>
-    <tr><td>Plazo comprometido</td><td>Fecha de entrega que se calcula al aprobar la cotización: fecha de aprobación más el plazo cotizado.</td></tr>
+    <tr><td>Criticidad</td><td>Urgencia del trabajo: Normal, Alta importancia, Urgente o Emergencia. En las tablas aparece en la columna Prioridad.</td></tr>
+    <tr><td>Plazo comprometido</td><td>Fecha de entrega que se calcula al aprobar el presupuesto: fecha de aprobación más el plazo ofrecido.</td></tr>
     <tr><td>Control de calidad</td><td>Revisión del trabajo terminado antes de avisar al cliente que está listo.</td></tr>
     <tr><td>Informe técnico</td><td>Documento imprimible con el diagnóstico, los trabajos realizados, las mediciones, los repuestos, las fotos y la garantía.</td></tr>
+    <tr><td>Informe de salida</td><td>Documento que acompaña al equipo entregado: resultado, pruebas finales, garantía y guía de despacho.</td></tr>
+    <tr><td>No conformidad</td><td>Registro de un problema detectado, su causa, la acción tomada y su verificación.</td></tr>
     <tr><td>Trazabilidad</td><td>Registro de cada acción sobre una orden: quién, qué y cuándo. Solo lo ve el jefe de operaciones.</td></tr>
   </table>
 </section>
@@ -226,7 +232,7 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
     <tr><td>Correo o contraseña incorrectos.</td><td>Revise el correo y la contraseña (distingue mayúsculas y minúsculas). Use <b>Mostrar</b> para ver lo escrito.</td></tr>
     <tr><td>Esta cuenta no tiene el perfil «…».</td><td>Su cuenta pertenece a otro perfil. Seleccione el perfil que le corresponde.</td></tr>
     <tr><td>Demasiados intentos fallidos.</td><td>Tras 5 intentos fallidos el ingreso se bloquea 30 segundos. Espere y vuelva a intentar.</td></tr>
-    <tr><td>Olvidé mi contraseña.</td><td>Pida al jefe de operaciones que la restablezca (ver 4.17). Recibirá una contraseña temporal.</td></tr>
+    <tr><td>Olvidé mi contraseña.</td><td>Pida al jefe de operaciones que la restablezca (ver 4.25). Recibirá una contraseña temporal.</td></tr>
   </table>
   <div class="nota"><b>Restablecer datos de demostración</b>El botón <b>«Restablecer datos de demostración»</b> de la página de ingreso (y el enlace <b>«Restablecer datos»</b> del menú lateral) borra todos los cambios hechos en el navegador y vuelve la maqueta a su estado inicial, incluidas las contraseñas. Pide confirmación antes de hacerlo.</div>
 </section>
@@ -239,7 +245,7 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
   <h2 id="c3-1">3.1 Estructura general</h2>
   <ul>
     <li><b>Menú lateral</b> (izquierda): las secciones disponibles para su perfil. Los números al lado de cada opción indican cuántas órdenes requieren su acción o están activas.</li>
-    <li><b>Buscador</b> (arriba): busca por número de orden, equipo, número de serie, TAG, cliente, servicio u orden de compra, y muestra el resultado en la lista de órdenes.</li>
+    <li><b>Buscador</b> (arriba): busca por número de orden, equipo, número de serie, TAG, cliente, servicio, guía de ingreso, orden de compra, HES o SOLPED, y muestra el resultado en la lista de órdenes.</li>
     <li><b>Notificaciones</b> (campana): avisos de lo que pasó con sus órdenes. El número rojo indica los avisos sin leer. Al hacer clic en un aviso se abre la orden; <b>«Marcar todas como leídas»</b> limpia el contador.</li>
     <li><b>Usuario</b> (arriba a la derecha): su nombre y perfil; al hacer clic se cierra la sesión.</li>
     <li><b>Franja de demostración</b> (arriba): recuerda que es una maqueta y que los datos se guardan solo en este navegador.</li>
@@ -247,41 +253,58 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
 
   <div class="bloque">
   <h2 id="c3-2">3.2 Detalle de una orden</h2>
-  <p>Al hacer clic en cualquier orden se abre su detalle. Arriba aparece la <b>cabecera</b> con el número, el estado, la prioridad, el plazo y los datos principales; debajo, la <b>barra de etapas</b> muestra en qué punto del proceso está la orden y la fecha de cada etapa ya cumplida.</p>
+  <p>Al hacer clic en cualquier orden se abre su detalle. Arriba aparece la <b>cabecera</b> con el número, el estado, la criticidad, el plazo, la planta, el supervisor y los demás datos principales; debajo, la <b>barra de etapas</b> muestra en qué punto del proceso está la orden y la fecha de cada etapa ya cumplida.</p>
   <figure class="ancho"><img src="img/jefe-detalle.jpg" alt="Cabecera de la orden"><figcaption>Cabecera y barra de etapas de una orden en control de calidad, vista por el jefe de operaciones.</figcaption></figure>
   </div>
   <p>Más abajo hay dos zonas:</p>
   <ul>
-    <li><b>Pestañas</b> (izquierda): <b>Resumen y diagnóstico</b>, <b>Cotización</b>, <b>Trabajo técnico</b> (jefe y técnico), <b>Calidad y entrega</b> (para el cliente, <b>Entrega</b>), <b>Mensajes</b> y <b>Trazabilidad</b> (solo jefe).</li>
+    <li><b>Pestañas</b> (izquierda): <b>Resumen y diagnóstico</b>, <b>Presupuesto</b>, <b>Trabajo técnico</b> (jefe y técnico), <b>Documentos</b> (jefe y cliente), <b>Calidad y entrega</b> (para el cliente, <b>Entrega</b>), <b>Mensajes</b> y <b>Trazabilidad</b> (solo jefe).</li>
     <li><b>Panel de acción</b> (derecha): si la orden requiere una acción suya, aparece un recuadro con borde amarillo y el formulario para hacerla. Si no, aparece un recuadro <b>«En espera»</b> que indica qué falta y quién es el responsable. Debajo están los <b>contactos</b> de la orden.</li>
   </ul>
-  <p>El botón <b>Informe técnico</b> de la cabecera abre el informe imprimible (ver 4.12).</p>
+  <p>Los botones <b>Informe técnico</b> e <b>Informe de salida</b> de la cabecera abren los documentos imprimibles (ver 4.13).</p>
 
-  <h2 id="c3-3">3.3 Indicadores de prioridad y plazo</h2>
+  <h2 id="c3-3">3.3 Indicadores de criticidad y plazo</h2>
   <table>
     <tr><th style="width:30%">Indicador</th><th>Significado</th></tr>
-    <tr><td>Prioridad Normal / <span style="color:#B2530B">Alta</span> / <span style="color:#B42318">Crítica</span></td><td>Urgencia del trabajo. Crítica se usa para equipos detenidos sin respaldo.</td></tr>
-    <tr><td><span class="punto" style="background:#9AA4AE"></span>Sin plazo aún</td><td>La cotización todavía no se aprueba, por lo que no hay fecha comprometida.</td></tr>
+    <tr><td>Normal / Alta importancia / Urgente / Emergencia</td><td>Criticidad del trabajo. Siempre se muestra con texto, además del color. Emergencia se usa para equipos detenidos sin respaldo.</td></tr>
+    <tr><td><span class="punto" style="background:#9AA4AE"></span>Sin plazo aún</td><td>El presupuesto todavía no se aprueba, por lo que no hay fecha comprometida.</td></tr>
     <tr><td><span class="punto" style="background:#1E9E58"></span>Vence (fecha) / Cumplido</td><td>Dentro del plazo, o entregado a tiempo.</td></tr>
     <tr><td><span class="punto" style="background:#D99A00"></span>Vence en 1 o 2 días</td><td>El plazo está por vencer.</td></tr>
     <tr><td><span class="punto" style="background:#B42318"></span>Vencido / Entregado con atraso</td><td>El plazo ya pasó, o la entrega fue posterior al plazo.</td></tr>
   </table>
   <p>Cada estado tiene además una etiqueta de color (por ejemplo, <span class="etiqueta" style="background:#EAE7FB;color:#4B3CA7">En ejecución</span> o <span class="etiqueta" style="background:#FFF1D6;color:#8A5A00">Esperando aprobación</span>) que se repite en las listas, el tablero y el detalle.</p>
+
+  <h2 id="c3-4">3.4 Reglas al ingresar datos</h2>
+  <table>
+    <tr><th style="width:24%">Dato</th><th>Qué acepta el sistema</th></tr>
+    <tr><td>RUT</td><td>Con o sin puntos, y con dígito verificador correcto (incluida la K). Se guarda con el formato <code>76.123.456-0</code>.</td></tr>
+    <tr><td>Fechas</td><td>Se eligen en un calendario, desde 2015 hasta el próximo año. Las fechas de ingreso, de emisión y de pago no pueden ser futuras.</td></tr>
+    <tr><td>Montos en pesos</td><td>Números enteros, sin decimales ni valores negativos, con formato chileno (<code>1.250.000</code>).</td></tr>
+    <tr><td>Valor de la UF</td><td>Entre $30.000 y $60.000. Los precios en UF aceptan dos decimales (<code>12,50</code>).</td></tr>
+  </table>
+  <p>Los campos obligatorios llevan un asterisco rojo. Si un dato no es válido, aparece un mensaje que explica qué corregir y no se guarda nada. Las listas muestran hasta 50 filas por página; use <b>Anterior</b> y <b>Siguiente</b> para avanzar.</p>
 </section>
 
 <!-- ======================================================= 4 -->
 <section class="capitulo">
   <h1 id="c4">4. Manual del jefe de operaciones</h1>
-  <p class="intro">El jefe de operaciones administra el sistema: recibe las solicitudes, asigna técnicos, cotiza, controla la calidad, coordina la entrega y gestiona clientes, técnicos y usuarios. Su menú tiene dos grupos: <b>Operación</b> (Panel, Tablero, Órdenes de trabajo, Nueva orden) y <b>Gestión</b> (Equipos, Clientes, Técnicos, Usuarios y accesos, Bitácora).</p>
+  <p class="intro">El jefe de operaciones administra el sistema: recibe solicitudes y equipos, asigna técnicos, prepara presupuestos, controla la calidad, coordina la entrega, factura y cobra. Su menú tiene tres grupos:</p>
+  <ul>
+    <li><b>Operación</b>: Panel, Tablero, Órdenes de trabajo, Nueva orden, Recepción en taller, Documentos pendientes y No conformidades.</li>
+    <li><b>Comercial</b>: Facturas, Cuentas por cobrar, Catálogo de trabajos e Informe mensual.</li>
+    <li><b>Gestión</b>: Equipos, Clientes, Empresas emisoras, Maestros, Técnicos, Usuarios y accesos, y Bitácora.</li>
+  </ul>
 
   <div class="bloque">
   <h2 id="c4-1">4.1 Panel de operaciones</h2>
   <p>Es la página de inicio del jefe. Resume lo que necesita atención hoy.</p>
-  <figure class="ancho"><img src="img/jefe-panel.jpg" alt="Panel de operaciones" style="max-height:185mm"><figcaption>Panel de operaciones del jefe.</figcaption></figure>
+  <figure class="ancho"><img src="img/jefe-panel.jpg" alt="Panel de operaciones" style="width:100%;height:102mm;max-height:none;object-fit:cover;object-position:top"><figcaption>Panel de operaciones del jefe (parte superior).</figcaption></figure>
   </div>
   <ul>
     <li><b>Indicadores</b>: órdenes activas, solicitudes nuevas sin asignar, órdenes en riesgo de plazo, tiempo promedio de ciclo de las órdenes cerradas y porcentaje de cumplimiento de plazo.</li>
-    <li><b>Requieren su acción</b>: órdenes cuya siguiente acción le corresponde (asignar, cotizar, revisar calidad, registrar despacho).</li>
+    <li><b>Cobranza</b>: monto por cobrar, monto vencido, facturas que vencen en los próximos 10 días y órdenes entregadas sin facturar, con su detalle.</li>
+    <li><b>No conformidades</b> abiertas y vencidas. Haga clic en el indicador para abrir la lista.</li>
+    <li><b>Requieren su acción</b>: órdenes cuya siguiente acción le corresponde (asignar, presupuestar, revisar calidad, registrar despacho).</li>
     <li><b>Órdenes en riesgo de plazo</b>: órdenes vencidas o que vencen en 1 o 2 días.</li>
     <li><b>Carga por técnico</b> y <b>Órdenes por estado</b>: gráficos de barras para repartir el trabajo y ver dónde se acumulan las órdenes.</li>
   </ul>
@@ -293,40 +316,62 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
   <figure class="ancho"><img src="img/jefe-ordenes.jpg" alt="Órdenes de trabajo"><figcaption>Lista de órdenes del jefe, separada entre sin asignar y asignadas (se muestran solo las primeras filas de cada recuadro).</figcaption></figure>
   </div>
   <ul>
-    <li><b>Filtros</b>: por estado (todos, solo activas o un estado específico), por cliente y por técnico. <b>Limpiar filtros</b> los quita. Los filtros se aplican a los dos recuadros.</li>
+    <li><b>Filtros</b>: por estado (todos, solo activas o un estado específico), por cliente, por técnico y por criticidad. <b>Limpiar filtros</b> los quita. Los filtros se aplican a los dos recuadros.</li>
     <li><b>Buscador</b>: el texto buscado arriba filtra también esta lista.</li>
-    <li><b>Exportar CSV</b>: descarga las órdenes filtradas en un archivo que se abre con Excel (orden, cliente, equipo, serie, TAG, servicio, estado, técnico, prioridad, fechas, plazo, OC y total cotizado).</li>
+    <li><b>Exportar CSV</b>: descarga las órdenes filtradas en un archivo que se abre con Excel (orden, cliente, equipo, serie, TAG, servicio, estado, técnico, prioridad, fechas, plazo, empresa emisora y total del presupuesto, entre otros datos).</li>
     <li>Haga clic en una fila para abrir el detalle de la orden.</li>
   </ul>
 
   <div class="bloque">
   <h2 id="c4-3">4.3 Tablero de órdenes</h2>
-  <p>Muestra las órdenes como tarjetas, agrupadas por etapa. Arriba, en un recuadro amarillo, están las órdenes <b>Sin asignar</b>; abajo, en un recuadro azul, las <b>Asignadas</b>, en columnas de color por etapa: Asignadas y diagnóstico (violeta), Cotización (ámbar), En ejecución (azul), Control de calidad (amarillo), Entrega (verde azulado) y Cerradas en los últimos 30 días (verde).</p>
+  <p>Muestra las órdenes como tarjetas, agrupadas por etapa. Arriba, en un recuadro amarillo, están las órdenes <b>Sin asignar</b>; abajo, en un recuadro azul, las <b>Asignadas</b>, en columnas de color por etapa: Asignadas y diagnóstico (violeta), Presupuesto (ámbar), En ejecución (azul), Control de calidad (amarillo), Entrega (verde azulado) y Cerradas en los últimos 30 días (verde).</p>
   <figure class="ancho"><img src="img/jefe-tablero.jpg" alt="Tablero"><figcaption>Tablero de órdenes con las columnas de color por etapa.</figcaption></figure>
   </div>
-  <p>Cada tarjeta muestra el número, la prioridad, el equipo, el cliente, el estado, el técnico y el plazo; las órdenes en ejecución muestran una barra de avance. Haga clic en una tarjeta para abrir la orden.</p>
+  <p>Cada tarjeta muestra el número, la criticidad, el equipo, el cliente, el estado, el técnico y el plazo; las órdenes en ejecución muestran una barra de avance. Haga clic en una tarjeta para abrir la orden.</p>
 
   <div class="bloque">
   <h2 id="c4-4">4.4 Crear una orden de trabajo</h2>
-  <p>Use <b>Nueva orden</b> para registrar una solicitud recibida por teléfono o correo.</p>
+  <p>Use <b>Nueva orden</b> para registrar una solicitud recibida por teléfono o correo. Si el equipo ya llegó al taller, use <b>Recepción en taller</b> (ver 4.5).</p>
   <figure class="medio"><img src="img/jefe-nueva.jpg" alt="Nueva orden"><figcaption>Formulario de nueva orden de trabajo.</figcaption></figure>
   </div>
   <ol class="pasos">
-    <li>Seleccione el <b>cliente</b>. La lista de equipos se ajusta a ese cliente.</li>
-    <li>En <b>Servicio</b>, elija el servicio requerido, la prioridad, la fecha requerida y la modalidad (en taller o en terreno).</li>
-    <li>En <b>Equipo</b>, elija un equipo registrado o <b>«+ Registrar un equipo nuevo»</b> y complete sus datos (al menos el tipo).</li>
+    <li>Seleccione el <b>cliente</b>, la <b>empresa emisora</b>, la <b>planta</b> y el <b>supervisor</b>. Las plantas y los equipos se ajustan al cliente elegido.</li>
+    <li>En <b>Servicio</b>, elija el servicio requerido, la criticidad, la fecha requerida y la modalidad (en taller o en terreno).</li>
+    <li>En <b>Equipo</b>, elija un equipo registrado o <b>«+ Registrar un equipo nuevo»</b> y complete sus datos (al menos el tipo). El tipo y la marca se eligen de una lista; con <b>«Otro…»</b> puede escribir uno nuevo.</li>
+    <li>Si es una reparación que volvió a fallar, marque <b>«Ingreso por garantía de una reparación anterior»</b> y elija la orden original (ver 4.12).</li>
     <li>En <b>Detalle</b>, describa la falla o el trabajo. Opcionalmente, agregue la orden de compra y fotos o documentos.</li>
     <li>Presione <b>Enviar solicitud</b>. La orden queda como <b>Nueva solicitud</b> y el cliente recibe la confirmación.</li>
   </ol>
   <p>Cada servicio trae su propia lista de tareas, que el técnico irá marcando durante la ejecución.</p>
 
-  <h2 id="c4-5">4.5 Aceptar y asignar, o rechazar una solicitud</h2>
+  <h2 id="c4-5">4.5 Recepción en taller y etiqueta QR</h2>
+  <p>Use <b>Recepción en taller</b> cuando un equipo llega físicamente sin que el cliente haya creado antes una solicitud. Se registra la guía de despacho de ingreso y la orden queda visible para el cliente en su portal.</p>
+  <ol class="pasos">
+    <li>Indique el <b>N° de guía de despacho</b>, la <b>fecha de ingreso</b> y, si quiere, una foto de la guía. Un mismo cliente no puede tener dos veces la misma guía. Si registra el ingreso con retraso, marque <b>«El equipo ya estaba en taller»</b>.</li>
+    <li>Elija el <b>cliente</b>, la <b>empresa emisora</b>, la <b>planta</b> y el <b>supervisor</b>.</li>
+    <li>Elija el <b>equipo</b> o <b>«+ Registrar un equipo nuevo»</b>. Si la placa no se puede leer, responda <b>No</b> en <b>«¿Tiene número de serie legible?»</b>: el sistema crea un TAG interno del tipo <code>SRT-2026-00002</code>.</li>
+    <li>Si corresponde, marque <b>«Ingreso por garantía de una reparación anterior»</b> y elija la orden original (ver 4.12).</li>
+    <li>Elija el <b>servicio</b> y la <b>criticidad</b>, y describa el estado del equipo al llegar.</li>
+    <li>Elija el <b>técnico</b> o deje <b>«Asignar después»</b>, y presione <b>Registrar recepción</b>.</li>
+  </ol>
+  <p>Con técnico, la orden pasa directo a <b>En diagnóstico</b>. Sin técnico, queda como <b>Nueva solicitud</b> con el aviso de que el equipo ya está en taller; al asignarla pasa también a diagnóstico.</p>
+  <figure class="medio"><img src="img/jefe-recepcion.jpg" alt="Recepción en taller"><figcaption>Recepción en taller de un equipo sin número de serie.</figcaption></figure>
   <div class="duo">
     <div>
-      <p>Las solicitudes nuevas aparecen en <b>Sin asignar</b> y en <b>Requieren su acción</b>. Abra la orden y use el panel <b>Aceptar y asignar</b>:</p>
+      <h3>Etiqueta con código QR</h3>
+      <p>Al registrar la recepción se muestra la etiqueta del equipo. Presione <b>Imprimir etiqueta</b> y péguela en el equipo. También puede imprimirla después desde la ficha del equipo, con <b>Imprimir etiqueta QR</b>.</p>
+      <p>El código abre la ficha del equipo. En la maqueta solo funciona en el mismo computador; desde un celular funcionará cuando el sistema esté publicado en un servidor.</p>
+    </div>
+    <figure><img src="img/jefe-etiqueta.jpg" alt="Etiqueta QR"><figcaption>Etiqueta de un equipo sin serie (dirección de ejemplo).</figcaption></figure>
+  </div>
+
+  <h2 id="c4-6">4.6 Aceptar y asignar, o rechazar una solicitud</h2>
+  <div class="duo">
+    <div>
+      <p>Las solicitudes nuevas aparecen en <b>Sin asignar</b> y en <b>Requieren su acción</b>. Abra la orden y use el panel <b>Aceptar y asignar</b> (o <b>Asignar técnico</b>, si el equipo ya está en taller):</p>
       <ol class="pasos">
         <li>Elija el <b>técnico</b>. La lista muestra su especialidad y cuántas órdenes activas tiene.</li>
-        <li>Ajuste la <b>prioridad</b> si corresponde.</li>
+        <li>Ajuste la <b>criticidad</b> y la <b>empresa emisora</b> si corresponde.</li>
         <li>Opcionalmente, escriba una <b>instrucción para el técnico</b>. Es interna: el cliente no la ve.</li>
         <li>Presione <b>Aceptar y asignar</b>. El técnico y el cliente reciben un aviso.</li>
       </ol>
@@ -335,49 +380,43 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
     <figure><img src="img/jefe-asignar.jpg" alt="Aceptar y asignar"><figcaption>Panel para aceptar y asignar.</figcaption></figure>
   </div>
 
-  <h2 id="c4-6">4.6 Reasignar el técnico</h2>
+  <h2 id="c4-7">4.7 Reasignar el técnico</h2>
   <p>Mientras la orden esté entre <b>Asignada</b> y <b>Control de calidad</b>, el panel de acción muestra <b>Reasignar técnico</b>. Ábralo, elija otro técnico y presione <b>Reasignar</b>. Ambos técnicos reciben un aviso y el cambio queda en la trazabilidad.</p>
 
-  <h2 id="c4-7">4.7 Preparar y enviar la cotización</h2>
+  <h2 id="c4-8">4.8 Preparar y enviar el presupuesto</h2>
+  <p>Cuando el técnico envía el diagnóstico, la orden pasa a <b>Presupuesto en preparación</b>. En el panel de la orden, presione <b>Preparar presupuesto</b>. La página muestra el diagnóstico y la última reparación del equipo, y propone una línea de mano de obra y los repuestos estimados por el técnico.</p>
+  <ol class="pasos">
+    <li>En <b>Condiciones</b>, elija la <b>empresa emisora</b> y la <b>moneda</b>: pesos o UF. Si elige UF, indique el <b>valor de la UF del día</b> (entre $30.000 y $60.000) y su fecha.</li>
+    <li>Complete la <b>forma de pago</b> (al día, 30, 60 o 90 días, o factoring), el <b>plazo de entrega</b>, la <b>garantía</b>, la <b>validez</b>, el lugar de entrega, la persona de contacto y el <b>vendedor</b>.</li>
+    <li>En <b>Trabajos sugeridos del catálogo</b>, presione <b>Agregar</b> en los que correspondan. Se sugieren según el tipo y la potencia del equipo, y se convierten a la moneda elegida.</li>
+    <li>En <b>Ítems del presupuesto</b>, revise descripción, cantidad y precio unitario neto. Use <b>+ Ítem libre</b> para agregar algo fuera del catálogo y <b>✕</b> para quitar una línea.</li>
+    <li>Para aplicar un <b>recargo</b>, marque <b>Sí</b> en la línea e indique el porcentaje. El recargo es interno: el cliente ve solo el precio final.</li>
+    <li>Revise el neto, el IVA (19 %) y el total, y presione <b>Enviar presupuesto al cliente</b>. La orden pasa a <b>Esperando aprobación</b> y el cliente recibe un aviso.</li>
+  </ol>
+  <figure class="medio"><img src="img/jefe-cotizar.jpg" alt="Preparar presupuesto" style="max-height:158mm"><figcaption>Presupuesto en UF con dos trabajos del catálogo, uno de ellos con recargo.</figcaption></figure>
+  <p>Cada presupuesto tiene un número del tipo <code>PRE-0138</code>. Para verlo o imprimirlo con los datos de la empresa emisora, abra la pestaña <b>Presupuesto</b> de la orden y presione <b>Ver e imprimir</b>.</p>
+  <figure class="medio bajo"><img src="img/jefe-presupuesto.jpg" alt="Presupuesto imprimible"><figcaption>Presupuesto listo para imprimir o guardar en PDF.</figcaption></figure>
+  <p>Si el cliente <b>rechaza</b> el presupuesto, la orden vuelve a esta etapa y se muestra su comentario. Al reenviarlo, el número lleva el sufijo <code>-R</code>. Desde el panel de la orden también puede <b>cancelar la orden</b>, indicando el motivo.</p>
+
+  <h2 id="c4-9">4.9 Aprobación fuera del sistema y cambio de plazo</h2>
+  <p>Si el cliente aprueba el presupuesto por teléfono o correo, abra la orden (en <b>Esperando aprobación</b>), despliegue <b>«Registrar aprobación recibida por correo o teléfono»</b>, indique la orden de compra y presione <b>Registrar aprobación</b>. Desde ese momento corre el plazo comprometido y el técnico puede comenzar.</p>
+  <p>Después de la aprobación y hasta antes de la entrega, puede usar <b>Cambiar plazo de entrega</b>. Indique la nueva fecha y el motivo, que es obligatorio. El cliente recibe un aviso, el cambio queda en el historial y la orden sigue en la misma etapa.</p>
+
+  <h2 id="c4-10">4.10 Control de calidad</h2>
   <div class="duo">
     <div>
-      <p>Cuando el técnico envía el diagnóstico, la orden pasa a <b>Cotización en preparación</b>. El panel muestra el diagnóstico y propone una línea de mano de obra y los repuestos estimados por el técnico.</p>
-      <ol class="pasos">
-        <li>Complete cada línea con <b>descripción</b>, <b>cantidad</b> y <b>precio unitario neto</b>. Las líneas vacías se ignoran. El sistema agrega el IVA (19 %).</li>
-        <li>Indique el <b>plazo</b> de ejecución en días, la <b>garantía</b> en meses y la <b>validez</b> de la cotización en días.</li>
-        <li>Agregue <b>condiciones u observaciones</b> si corresponde.</li>
-        <li>Presione <b>Enviar cotización al cliente</b>. La orden pasa a <b>Esperando aprobación</b> y el cliente recibe un aviso y un correo.</li>
-      </ol>
-      <p>Si el cliente <b>rechaza</b> la cotización, la orden vuelve a esta etapa y el panel muestra su comentario. Al reenviarla, el número de cotización lleva el sufijo <code>-R</code>.</p>
-      <p>Desde este panel también puede <b>cancelar la orden</b>, indicando el motivo.</p>
-    </div>
-    <figure><img src="img/jefe-cotizar.jpg" alt="Preparar cotización"><figcaption>Panel para preparar la cotización.</figcaption></figure>
-  </div>
-
-  <h2 id="c4-8">4.8 Registrar una aprobación recibida fuera del sistema</h2>
-  <p>Si el cliente aprueba la cotización por teléfono o correo, abra la orden (en <b>Esperando aprobación</b>), despliegue <b>«Registrar aprobación recibida por correo o teléfono»</b>, indique la orden de compra y presione <b>Registrar aprobación</b>. Desde ese momento corre el plazo comprometido y el técnico puede comenzar.</p>
-
-  <h2 id="c4-9">4.9 Control de calidad</h2>
-  <div class="duo">
-    <div>
-      <p>Cuando el técnico termina, la orden pasa a <b>Control de calidad</b>. El panel muestra una lista de verificación:</p>
-      <ul>
-        <li>Avance registrado al 100 %.</li>
-        <li>Tareas del servicio marcadas.</li>
-        <li>Mediciones finales registradas.</li>
-        <li>Fotos del trabajo.</li>
-        <li>Horas registradas.</li>
-      </ul>
+      <p>Cuando el técnico termina, la orden pasa a <b>Control de calidad</b>. El panel muestra una lista de verificación: avance al 100 %, tareas marcadas, mediciones finales, fotos y horas registradas.</p>
       <ol class="pasos">
         <li>Revise el <b>informe técnico</b> con el botón <b>Revisar informe técnico</b>.</li>
-        <li>Si todo está conforme, escriba sus observaciones y presione <b>Aprobar y avisar al cliente</b>. La orden pasa a <b>Lista para entrega</b> y el cliente recibe un aviso y un correo.</li>
-        <li>Si algo debe corregirse, abra <b>Devolver al técnico</b>, describa qué falta y presione <b>Devolver</b>. La orden vuelve a <b>En ejecución</b> con avance 90 %, y la observación queda como nota interna.</li>
+        <li>Si todo está conforme, escriba sus observaciones y presione <b>Aprobar y avisar al cliente</b>. La orden pasa a <b>Lista para entrega</b> y el cliente recibe un aviso.</li>
+        <li>Si algo debe corregirse, abra <b>Devolver al técnico</b>, describa qué falta y presione <b>Devolver</b>. La orden vuelve a <b>En ejecución</b> con avance 90 %.</li>
       </ol>
+      <p>Al devolver, la casilla <b>«Registrar como salida no conforme»</b> viene marcada: el sistema crea una no conformidad con esa observación (ver 4.15). Desmárquela si no corresponde.</p>
     </div>
     <figure><img src="img/jefe-qa.jpg" alt="Control de calidad"><figcaption>Panel de control de calidad.</figcaption></figure>
   </div>
 
-  <h2 id="c4-10">4.10 Coordinación y registro de la entrega</h2>
+  <h2 id="c4-11">4.11 Coordinación y registro de la entrega</h2>
   <div class="duo">
     <div>
       <p>En <b>Lista para entrega</b>, el cliente debe coordinar la entrega. Mientras espera, el jefe puede:</p>
@@ -395,34 +434,136 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
     <figure><img src="img/jefe-despacho.jpg" alt="Registrar despacho"><figcaption>Panel para registrar el despacho.</figcaption></figure>
   </div>
 
-  <h2 id="c4-11">4.11 Cierre de la orden</h2>
-  <p>La orden se cierra cuando el cliente confirma la recepción y evalúa el servicio (nota de 1 a 5). Si el cliente no lo hace, el jefe puede usar <b>Cerrar sin evaluación del cliente</b> en el panel de la orden entregada. Al cerrar, comienza a correr la <b>garantía</b> indicada en la cotización, y el panel muestra la fecha de término de la garantía y la evaluación recibida.</p>
+  <h2 id="c4-12">4.12 Cierre, garantía y equipos sin reparar</h2>
+  <h3>Cierre normal</h3>
+  <p>La orden se cierra cuando el cliente confirma la recepción y evalúa el servicio (nota de 1 a 5). Si no lo hace, el jefe puede usar <b>Cerrar sin evaluación del cliente</b> en la orden entregada. Al cerrar comienza a correr la <b>garantía</b> indicada en el presupuesto.</p>
+  <h3>Cerrar sin reparación</h3>
+  <p>Durante el diagnóstico, la preparación del presupuesto o la espera de aprobación, despliegue <b>Cerrar sin reparación</b>, elija el resultado y escriba el motivo:</p>
+  <ul>
+    <li><b>De baja</b>: el equipo no tiene reparación posible.</li>
+    <li><b>Devuelto sin reparar</b>: el cliente no autoriza el trabajo o retira el equipo.</li>
+  </ul>
+  <p>La orden pasa directo a <b>Lista para entrega</b> y sigue el camino normal hasta cerrarse, sin garantía. La barra de etapas muestra como <b>Omitida</b> cada etapa que no se hizo, y las listas muestran el resultado junto al estado.</p>
+  <h3>Reingreso por garantía</h3>
+  <p>Si un equipo reparado vuelve a fallar, regístrelo en <b>Recepción en taller</b> o en <b>Nueva orden</b>, marque <b>«Ingreso por garantía de una reparación anterior»</b> y elija la orden original, que debe ser del mismo equipo y estar cerrada. El sistema indica si la garantía está vigente o vencida. Si está vigente, el presupuesto propone $0, aunque puede modificarse. Las dos órdenes quedan enlazadas y la nueva lleva la etiqueta <b>Garantía</b>.</p>
 
   <div class="bloque">
-  <h2 id="c4-12">4.12 Informe técnico</h2>
-  <p>El botón <b>Informe técnico</b> de la cabecera de la orden abre un documento listo para imprimir o guardar en PDF (<b>Imprimir o guardar PDF</b>). Incluye la identificación del cliente y del equipo, la falla informada, el diagnóstico, los trabajos realizados, las mediciones iniciales y finales, los repuestos utilizados, el registro fotográfico, el control de calidad, las horas hombre, la garantía y las firmas del técnico y del jefe de operaciones.</p>
+  <h2 id="c4-13">4.13 Informe técnico e informe de salida</h2>
+  <p>Son dos documentos distintos, con botones propios en la cabecera de la orden. Ambos se abren listos para <b>Imprimir o guardar PDF</b> y llevan los datos de la empresa emisora.</p>
+  <p>El <b>informe técnico</b> incluye la falla informada, el diagnóstico, los trabajos realizados, las mediciones iniciales y finales, los repuestos, las fotos, el control de calidad, las horas, la garantía y las firmas.</p>
   <figure class="medio"><img src="img/jefe-informe.jpg" alt="Informe técnico"><figcaption>Primera parte del informe técnico de una orden.</figcaption></figure>
   </div>
-  <p>El jefe y el técnico pueden abrir el informe desde que la orden está <b>En ejecución</b> (mientras no se apruebe el control de calidad, aparece como <b>BORRADOR</b>). El cliente lo ve desde que el equipo está listo para la entrega, sin los datos del control de calidad.</p>
+  <p>El jefe y el técnico pueden abrir el informe técnico desde que la orden está <b>En ejecución</b>; mientras no se apruebe el control de calidad aparece como <b>BORRADOR</b>. El cliente lo ve desde que el equipo está listo para la entrega, sin los datos del control de calidad.</p>
+  <p>El <b>informe de salida</b> acompaña al equipo cuando se entrega. Resume el resultado, el estado final, las pruebas de salida, el checklist, la garantía y la guía de despacho. Está disponible desde <b>Lista para entrega</b>, también para el cliente y también para los equipos dados de baja o devueltos sin reparar.</p>
+  <figure class="medio bajo"><img src="img/jefe-salida.jpg" alt="Informe de salida"><figcaption>Informe de salida de una bomba reparada.</figcaption></figure>
 
-  <h2 id="c4-13">4.13 Trazabilidad, mensajes y notas internas</h2>
+  <h2 id="c4-14">4.14 Documentos del cliente</h2>
+  <p>Algunos clientes exigen documentos antes de recibir una factura. En la pestaña <b>Documentos</b> de cada orden se registran cuatro: solicitud de pedido (<b>SOLPED</b>), orden de compra (<b>OC</b>), hoja de entrada de servicio (<b>HES</b>) y <b>TAG</b> del cliente. La tabla indica cuáles son obligatorios para ese cliente.</p>
+  <ol class="pasos">
+    <li>Elija el <b>documento</b> y su <b>estado</b>: Pendiente, Recibido o No aplica.</li>
+    <li>Si lo recibió, indique el <b>número</b>, la <b>fecha</b> y, si quiere, adjunte el archivo.</li>
+    <li>Para marcar como <b>No aplica</b> un documento exigido, explique la razón en <b>Observación</b>.</li>
+    <li>Presione <b>Guardar documento</b>. La orden no cambia de etapa.</li>
+  </ol>
+  <figure class="medio bajo"><img src="img/jefe-documentos.jpg" alt="Documentos"><figcaption>Pestaña Documentos: falta la HES que exige este cliente.</figcaption></figure>
+  <p>En el menú, <b>Documentos pendientes</b> reúne las órdenes en ejecución o entregadas a las que les falta algún documento exigido, agrupadas por cliente. Al hacer clic en una se abre directamente su pestaña Documentos. De los PDF adjuntos la maqueta guarda solo el nombre.</p>
+
+  <h2 id="c4-15">4.15 No conformidades</h2>
+  <p>La sección <b>No conformidades</b> registra los problemas detectados y cómo se resolvieron (ISO 9001). Solo la ve el jefe de operaciones. Arriba se muestra cuántas están abiertas, en curso, vencidas y cumplidas, y la lista se puede filtrar por <b>estado</b>, <b>origen</b> y <b>tipo</b>.</p>
+  <p>Una no conformidad puede crearse de tres formas: al devolver un trabajo desde control de calidad, con <b>Registrar no conformidad</b> en la pestaña <b>Calidad y entrega</b> de la orden, o con <b>Nueva no conformidad</b> en esta sección (puede no tener orden asociada, por ejemplo una auditoría).</p>
+  <ol class="pasos">
+    <li>Complete la <b>fecha de detección</b>, el <b>proceso</b>, el <b>origen</b> y el <b>tipo de acción</b> (correctiva, preventiva o mejora).</li>
+    <li>Describa el <b>hallazgo</b> y la <b>acción inmediata</b>.</li>
+    <li>Registre la <b>causa raíz</b>, la <b>acción</b>, el <b>responsable</b> y la <b>fecha programada</b>. Si esa fecha pasa sin cierre, aparece como <b>Vencida</b>.</li>
+    <li>Cuando la acción termine, escriba la <b>verificación de la eficacia</b>, cambie el estado a <b>Cumplida</b> y guarde.</li>
+  </ol>
+  <div class="nota aviso"><b>No se puede cerrar incompleta</b>El estado «Cumplida» exige causa raíz, acción, responsable y verificación. Si falta algo, el sistema indica qué es y no guarda el cambio.</div>
+  <figure class="medio"><img src="img/jefe-nc.jpg" alt="Ficha de no conformidad" style="max-height:155mm"><figcaption>Ficha de una no conformidad en curso.</figcaption></figure>
+
+  <h2 id="c4-16">4.16 Facturas</h2>
+  <p>La sección <b>Facturas</b> lista todas las facturas, con filtros por cliente, empresa emisora y estado: <b>Emitida</b>, <b>Pagada parcial</b>, <b>Pagada</b>, <b>Cedida a factoring</b> o <b>Anulada</b>. Una factura puede incluir una o varias órdenes del mismo cliente y de la misma empresa emisora.</p>
+  <div class="nota aviso"><b>Registro interno, sin validez tributaria</b>La maqueta no emite documentos electrónicos ante el SII. Aquí se registran y controlan las facturas; la emisión tributaria se hace con el sistema que use la empresa.</div>
+  <h3>Emitir una factura</h3>
+  <ol class="pasos">
+    <li>Presione <b>Nueva factura</b> y elija la <b>empresa emisora</b> y el <b>cliente</b>. También puede entrar desde una orden entregada, con <b>Facturar esta orden</b>.</li>
+    <li>Marque las <b>órdenes</b> que incluirá. Solo aparecen las entregadas, con presupuesto aprobado y sin factura vigente.</li>
+    <li>Revise el <b>N° de factura</b> (no se puede repetir en la misma empresa emisora), la <b>fecha de emisión</b> y la <b>forma de pago</b>, que define el vencimiento.</li>
+    <li>El <b>neto</b> suma los presupuestos aprobados. Si lo cambia, escriba el <b>motivo del ajuste</b>.</li>
+    <li>Revise las órdenes de compra y HES, que se completan solas, y presione <b>Emitir factura</b>.</li>
+  </ol>
+  <figure class="ancho"><img src="img/jefe-facturar.jpg" alt="Nueva factura" style="max-height:130mm"><figcaption>Nueva factura con dos órdenes del mismo cliente.</figcaption></figure>
+  <p>Si falta un documento exigido por el cliente, el sistema indica cuál y en qué orden, y no permite facturar. Para continuar de todos modos, marque <b>«Autorizar excepción y facturar igual»</b> y escriba el motivo, que queda en el historial.</p>
+  <h3>Pagos, factoring y anulación</h3>
+  <p>Al hacer clic en una factura se abre su ficha, que también se puede <b>Imprimir</b>.</p>
   <ul>
-    <li><b>Trazabilidad</b> (pestaña, solo jefe): registro inalterable de cada acción sobre la orden, con la persona, su perfil y la fecha y hora. Incluye los correos simulados.</li>
+    <li><b>Registrar pago</b>: indique fecha, monto, medio de pago y referencia. El monto no puede superar el saldo. Se aceptan varios pagos parciales; al completar el total, la factura queda <b>Pagada</b>.</li>
+    <li><b>Ceder a factoring</b>: indique la empresa, su RUT y la fecha. La factura sale de cuentas por cobrar. El cliente no ve esta cesión.</li>
+    <li><b>Anular factura</b>: solo si no tiene pagos, y con un motivo. Sus órdenes quedan libres para facturarse de nuevo y el número no se reutiliza.</li>
+  </ul>
+  <figure class="medio bajo"><img src="img/jefe-factura.jpg" alt="Ficha de factura"><figcaption>Ficha de una factura con tres órdenes y un pago parcial.</figcaption></figure>
+
+  <div class="bloque">
+  <h2 id="c4-17">4.17 Cuentas por cobrar</h2>
+  <p>Muestra las facturas con saldo pendiente, sin las anuladas ni las cedidas a factoring. Cada factura aparece una sola vez, aunque incluya varias órdenes.</p>
+  <figure class="ancho"><img src="img/jefe-cobranza.jpg" alt="Cuentas por cobrar"><figcaption>Cuentas por cobrar, con los saldos por tramo de vencimiento.</figcaption></figure>
+  </div>
+  <ul>
+    <li><b>Tramos</b>: por vencer, 1 a 30, 31 a 60, 61 a 90 y más de 90 días de atraso. Haga clic en un tramo para ver solo sus facturas.</li>
+    <li><b>Filtros</b>: por cliente, empresa emisora y tramo.</li>
+    <li><b>Totales por cliente</b>: cuánto debe cada uno y cuánto de eso está vencido.</li>
+    <li><b>Exportar CSV</b>: descarga la lista filtrada para abrirla con Excel.</li>
+  </ul>
+
+  <div class="bloque">
+  <h2 id="c4-18">4.18 Informe mensual de control</h2>
+  <p><b>Informe mensual</b> reúne las órdenes entregadas en un mes, según la fecha real de entrega, con su guía, presupuesto aprobado, OC, HES, factura, estado de pago y saldo. Sirve para detectar trabajos entregados que aún no se facturan.</p>
+  <figure class="ancho"><img src="img/jefe-mensual.jpg" alt="Informe mensual"><figcaption>Informe mensual con tres órdenes incluidas en una misma factura.</figcaption></figure>
+  </div>
+  <p>Elija el <b>mes</b> y, si quiere, la <b>empresa emisora</b>. Si una factura incluye varias órdenes, su saldo aparece en cada fila, pero se suma una sola vez en los totales. <b>Exportar CSV</b> descarga el informe para Excel.</p>
+
+  <div class="bloque">
+  <h2 id="c4-19">4.19 Catálogo de trabajos</h2>
+  <p>Lista de trabajos habituales con su precio neto, en pesos o en UF. Es la base de las sugerencias al preparar un presupuesto.</p>
+  <figure class="medio bajo"><img src="img/jefe-catalogo.jpg" alt="Catálogo de trabajos"><figcaption>Catálogo de trabajos (primeras filas) y formulario para agregar.</figcaption></figure>
+  </div>
+  <p>Para agregar un trabajo, indique un <b>código</b> único, la <b>descripción</b>, el <b>tipo de equipo</b>, el rango de <b>potencia</b> (en kW o HP) y el <b>precio</b>. Si deja vacíos el tipo o la potencia, se sugiere para cualquier equipo. Use <b>Editar</b> para modificarlo; los presupuestos ya enviados no cambian.</p>
+
+  <h2 id="c4-20">4.20 Trazabilidad, mensajes y notas internas</h2>
+  <ul>
+    <li><b>Trazabilidad</b> (pestaña, solo jefe): registro de cada acción sobre la orden, con la persona, su perfil y la fecha y hora. Incluye los correos simulados y cada dato modificado.</li>
     <li><b>Mensajes</b> (pestaña): conversación de la orden con el cliente y el técnico. Al marcar <b>«Nota interna (el cliente no la ve)»</b>, el mensaje solo lo ven el jefe y el técnico; aparece destacado como nota interna.</li>
   </ul>
 
-  <h2 id="c4-14">4.14 Equipos</h2>
-  <p>Lista todos los equipos de los clientes, con su serie, TAG, ubicación, número de órdenes y último servicio. Al hacer clic en un equipo se abre su <b>historial</b>: todas sus órdenes, el historial de mediciones y la ficha técnica (tipo, marca, modelo, serie, potencia, tensión, TAG y ubicación). Es útil para ver fallas repetidas y garantías.</p>
+  <h2 id="c4-21">4.21 Equipos</h2>
+  <p>Lista todos los equipos de los clientes, con su serie, TAG, ubicación, número de órdenes y último servicio. Al hacer clic en un equipo se abre su <b>historial</b>: todas sus órdenes, las mediciones y la ficha técnica, con la planta y el TAG interno si no tiene serie. Desde allí puede usar <b>Imprimir etiqueta QR</b>.</p>
 
-  <h2 id="c4-15">4.15 Clientes</h2>
-  <p>Muestra las empresas con acceso al portal: sector, usuarios, equipos, órdenes activas y cerradas, y evaluación promedio. Al hacer clic en un cliente se abre la lista de órdenes filtrada por esa empresa.</p>
-  <p>Con el formulario <b>Agregar cliente</b> se registra una empresa nueva (nombre, RUT, sector, dirección, contacto y correo del contacto). El sistema crea también el usuario del contacto y muestra su <b>contraseña temporal</b>, igual que en la sección siguiente.</p>
+  <h2 id="c4-22">4.22 Clientes, plantas y supervisores</h2>
+  <p>Muestra las empresas con acceso al portal: sector, plantas, documentos exigidos, usuarios, equipos, órdenes y evaluación promedio.</p>
+  <p>Con el formulario <b>Agregar cliente</b> se registra una empresa nueva. El RUT se valida y no se puede repetir. El sistema crea también el usuario del contacto y muestra su <b>contraseña temporal</b> (ver 4.25).</p>
+  <p>Al hacer clic en un cliente se abre su ficha, donde puede:</p>
+  <ul>
+    <li>Agregar <b>plantas</b> y los <b>supervisores</b> de cada una. Se usan al crear órdenes y recepciones.</li>
+    <li>Corregir los datos de la empresa y marcar los <b>documentos exigidos para facturar</b>.</li>
+    <li>Presionar <b>Ver sus órdenes</b> para abrir la lista de órdenes filtrada por esa empresa.</li>
+  </ul>
+  <figure class="medio bajo"><img src="img/jefe-cliente.jpg" alt="Ficha de cliente"><figcaption>Ficha de un cliente con sus plantas y documentos exigidos.</figcaption></figure>
 
-  <h2 id="c4-16">4.16 Técnicos</h2>
+  <h2 id="c4-23">4.23 Empresas emisoras y maestros</h2>
+  <p><b>Empresas emisoras</b> contiene las razones sociales de Serteacom que emiten órdenes, presupuestos y facturas. Sus datos (RUT, giro, dirección) aparecen en los documentos impresos.</p>
+  <p><b>Maestros</b> contiene las listas de <b>tipos de equipo</b>, <b>marcas</b> y <b>proveedores</b>, para que todos escriban igual:</p>
+  <ul>
+    <li>No se aceptan nombres repetidos, aunque cambien las mayúsculas, las tildes o los espacios.</li>
+    <li><b>Renombrar</b> un tipo o una marca corrige también los equipos que la usan y, en el caso de los tipos, el catálogo.</li>
+    <li>En los formularios, la opción <b>«Otro…»</b> permite escribir un valor nuevo. Si ya existía, el sistema usa el existente y avisa.</li>
+    <li>Los proveedores requieren un RUT válido y único.</li>
+  </ul>
+  <figure class="medio bajo"><img src="img/jefe-maestros.jpg" alt="Maestros"><figcaption>Maestros (primeras filas de cada lista).</figcaption></figure>
+
+  <h2 id="c4-24">4.24 Técnicos</h2>
   <p>Una tarjeta por técnico con su cargo y especialidad, las órdenes activas, las órdenes en ejecución, las horas registradas en los últimos 30 días, el porcentaje de entregas a tiempo y la lista de sus órdenes activas. Sirve para repartir la carga de trabajo.</p>
 
   <div class="bloque">
-  <h2 id="c4-17">4.17 Usuarios y accesos</h2>
+  <h2 id="c4-25">4.25 Usuarios y accesos</h2>
   <p>Aquí el jefe crea cuentas y restablece contraseñas. La tabla muestra a cada usuario con su cargo, correo, perfil (y empresa, si es cliente) y el estado de su contraseña: <b>Activa</b> o <b>Contraseña temporal</b>.</p>
   <figure class="ancho"><img src="img/jefe-usuarios.jpg" alt="Usuarios y accesos"><figcaption>Usuarios y accesos, justo después de restablecer la contraseña de un técnico.</figcaption></figure>
   </div>
@@ -438,8 +579,8 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
   </ol>
   <div class="nota aviso"><b>Entrega de la contraseña temporal</b>Al crear un usuario o restablecer una contraseña aparece un recuadro con el correo y la <b>contraseña temporal</b>, con el botón <b>Copiar</b>. Se muestra <b>una sola vez</b>: entréguela a la persona por un canal seguro y presione <b>«Listo, ya la entregué»</b>. La persona deberá crear su propia contraseña en su primer ingreso (ver 2.3). Su propia contraseña la cambia en <b>Cambiar contraseña</b>.</div>
 
-  <h2 id="c4-18">4.18 Bitácora del sistema</h2>
-  <p>Reúne todas las acciones registradas en todas las órdenes, de todos los usuarios, de la más reciente a la más antigua. Se puede filtrar escribiendo un número de orden, usuario, cliente o acción, y exportar a CSV con <b>Exportar CSV</b>. Es útil para auditorías (por ejemplo, ISO 9001).</p>
+  <h2 id="c4-26">4.26 Bitácora del sistema</h2>
+  <p>Reúne todas las acciones registradas en las órdenes, las facturas, los maestros y los demás datos, de todos los usuarios, de la más reciente a la más antigua. Se puede filtrar escribiendo un número de orden, usuario, cliente o acción, y exportar a CSV con <b>Exportar CSV</b>. Es útil para auditorías (por ejemplo, ISO 9001).</p>
   <figure class="ancho"><img src="img/jefe-bitacora.jpg" alt="Bitácora"><figcaption>Bitácora del sistema (primeras filas).</figcaption></figure>
 </section>
 
@@ -480,21 +621,21 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
       <p>Antes de enviar el diagnóstico, registre en la pestaña <b>Trabajo técnico</b> (ver 5.5):</p>
       <ul>
         <li>las <b>mediciones iniciales</b> (etapa «Inicial»), y</li>
-        <li>los <b>repuestos estimados</b>: en esta etapa se guardan como «Estimado (diagnóstico)» y el jefe los usa para cotizar.</li>
+        <li>los <b>repuestos estimados</b>: en esta etapa se guardan como «Estimado (diagnóstico)» y el jefe los usa para preparar el presupuesto.</li>
       </ul>
       <p>Luego, en el panel <b>Diagnóstico</b>:</p>
       <ol class="pasos">
         <li>Describa el <b>diagnóstico</b> (obligatorio).</li>
         <li>Indique la <b>causa probable</b> y el <b>trabajo recomendado</b>.</li>
         <li>Registre las <b>horas de diagnóstico</b>.</li>
-        <li>Presione <b>Enviar diagnóstico a operaciones</b>. La orden pasa a <b>Cotización en preparación</b>.</li>
+        <li>Presione <b>Enviar diagnóstico a operaciones</b>. La orden pasa a <b>Presupuesto en preparación</b>.</li>
       </ol>
     </div>
     <figure><img src="img/tec-diagnostico.jpg" alt="Diagnóstico"><figcaption>Panel de diagnóstico.</figcaption></figure>
   </div>
 
-  <h2 id="c5-4">5.4 Cotización y aprobación</h2>
-  <p>El técnico no prepara la cotización: la gestiona el jefe de operaciones. En la pestaña <b>Cotización</b> el técnico ve si está pendiente, aprobada o rechazada. Cuando el cliente la aprueba, recibe el aviso <b>«Cotización aprobada: comenzar trabajo»</b> y la orden pasa a <b>En ejecución</b>, con su plazo comprometido.</p>
+  <h2 id="c5-4">5.4 Presupuesto y aprobación</h2>
+  <p>El técnico no prepara el presupuesto: lo gestiona el jefe de operaciones. En la pestaña <b>Presupuesto</b> el técnico ve si está pendiente, aprobado o rechazado, sin los precios. Cuando el cliente lo aprueba, recibe el aviso <b>«Presupuesto aprobado: comenzar trabajo»</b> y la orden pasa a <b>En ejecución</b>, con su plazo comprometido.</p>
 
   <div class="bloque">
   <h2 id="c5-5">5.5 Registro del trabajo técnico</h2>
@@ -539,20 +680,24 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
 
   <h2 id="c5-9">5.9 Historial de equipos e informe técnico</h2>
   <p>En <b>Historial de equipos</b> puede consultar cualquier equipo: sus órdenes anteriores, sus mediciones y su ficha técnica. Es útil para comparar mediciones con intervenciones anteriores. Desde que la orden está en ejecución, el botón <b>Informe técnico</b> muestra el informe en borrador; revíselo antes de enviar a control de calidad.</p>
+
+  <h2 id="c5-10">5.10 Equipos recibidos en taller y etiqueta QR</h2>
+  <p>Si el jefe registra un equipo en <b>Recepción en taller</b> y se lo asigna, la orden le llega ya <b>En diagnóstico</b>. La guía de ingreso está en <b>Resumen y diagnóstico</b>; si es un reingreso por garantía, allí se indica también la orden original.</p>
+  <p>Un equipo sin serie legible se identifica con su TAG interno (<code>SRT-…</code>). Si la etiqueta se daña o se pierde, use <b>Imprimir etiqueta QR</b> en la ficha del equipo.</p>
 </section>
 
 <!-- ======================================================= 6 -->
 <section class="capitulo">
   <h1 id="c6">6. Manual del cliente</h1>
-  <p class="intro">El cliente ve las órdenes de su empresa. Crea solicitudes, aprueba cotizaciones, coordina la entrega y evalúa el servicio. Su menú tiene <b>Inicio</b>, <b>Mis solicitudes</b>, <b>Nueva solicitud</b> y <b>Mis equipos</b>.</p>
+  <p class="intro">El cliente ve las órdenes de su empresa. Crea solicitudes, aprueba presupuestos, coordina la entrega y evalúa el servicio. Su menú tiene <b>Inicio</b>, <b>Mis solicitudes</b>, <b>Nueva solicitud</b>, <b>Mis equipos</b> y <b>Mis facturas</b>.</p>
 
   <div class="bloque">
   <h2 id="c6-1">6.1 Inicio</h2>
   <figure class="ancho"><img src="img/cli-inicio.jpg" alt="Inicio del cliente"><figcaption>Página de inicio del cliente.</figcaption></figure>
   </div>
   <ul>
-    <li><b>Indicadores</b>: trabajos en curso, cotizaciones por aprobar, entregas por coordinar y trabajos cerrados.</li>
-    <li><b>Requieren su respuesta</b>: aparece cuando hay algo que usted debe hacer (aprobar una cotización, coordinar una entrega, confirmar una recepción).</li>
+    <li><b>Indicadores</b>: trabajos en curso, presupuestos por aprobar, entregas por coordinar y trabajos cerrados.</li>
+    <li><b>Requieren su respuesta</b>: aparece cuando hay algo que usted debe hacer (aprobar un presupuesto, coordinar una entrega, confirmar una recepción).</li>
     <li><b>Sus trabajos en curso</b>: todas sus órdenes activas. <b>Ver historial completo</b> lleva a <b>Mis solicitudes</b>, donde también están las cerradas.</li>
   </ul>
 
@@ -561,13 +706,14 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
   <figure class="medio"><img src="img/cli-nueva.jpg" alt="Nueva solicitud"><figcaption>Formulario de nueva solicitud, registrando un equipo nuevo.</figcaption></figure>
   </div>
   <ol class="pasos">
-    <li>En el menú, haga clic en <b>Nueva solicitud</b>.</li>
-    <li>En <b>Servicio</b>, elija el servicio requerido, la prioridad (use <b>Crítica</b> solo si el equipo está detenido sin respaldo), la fecha en que lo necesita y la modalidad: <b>En taller Serteacom</b> o <b>En terreno</b>.</li>
-    <li>En <b>Equipo</b>, elija uno de sus equipos. Si no está en la lista, elija <b>«+ Registrar un equipo nuevo»</b> y complete el tipo, marca, modelo, serie, potencia, tensión, TAG y ubicación.</li>
+    <li>En el menú, haga clic en <b>Nueva solicitud</b> y elija la <b>planta</b> y el <b>supervisor</b>.</li>
+    <li>En <b>Servicio</b>, elija el servicio requerido, la criticidad (use <b>Emergencia</b> solo si el equipo está detenido sin respaldo), la fecha en que lo necesita y la modalidad: <b>En taller Serteacom</b> o <b>En terreno</b>.</li>
+    <li>En <b>Equipo</b>, elija uno de sus equipos. Si no está en la lista, elija <b>«+ Registrar un equipo nuevo»</b> y complete el tipo, marca, modelo, serie, potencia, tensión, TAG y ubicación. Si el tipo o la marca no aparecen, elija <b>«Otro…»</b> y escríbalos.</li>
+    <li>Si el equipo falló después de una reparación de Serteacom, marque <b>«Ingreso por garantía de una reparación anterior»</b> y elija la orden original.</li>
     <li>En <b>Detalle</b>, describa la falla: síntomas, desde cuándo y si hubo algún evento (inundación, sobrecarga). Si ya tiene orden de compra, indíquela. Adjunte fotos del equipo y de su placa.</li>
     <li>Presione <b>Enviar solicitud</b>. Recibirá la confirmación con el número de la orden.</li>
   </ol>
-  <div class="nota"><b>Consejo</b>Mientras más datos del equipo entregue (sobre todo la placa y el TAG), más rápido se podrá diagnosticar y cotizar.</div>
+  <div class="nota"><b>Consejo</b>Mientras más datos del equipo entregue (sobre todo la placa y el TAG), más rápido se podrá diagnosticar y presupuestar.</div>
 
   <div class="bloque">
   <h2 id="c6-3">6.3 Etapas de su solicitud</h2>
@@ -577,38 +723,40 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
   <table>
     <tr><th style="width:6%">N°</th><th style="width:28%">Etapa</th><th>Qué está pasando</th><th style="width:22%">¿Debe hacer algo?</th></tr>
     <tr><td>1</td><td>Solicitud</td><td>Serteacom revisa su solicitud y asigna un técnico.</td><td>No (puede cancelarla)</td></tr>
-    <tr><td>2</td><td>Diagnóstico y cotización</td><td>El técnico diagnostica el equipo y se prepara la cotización.</td><td>No</td></tr>
-    <tr><td>3</td><td>Aprobación</td><td>La cotización está lista.</td><td>Sí: aprobar o rechazar</td></tr>
+    <tr><td>2</td><td>Diagnóstico y presupuesto</td><td>El técnico diagnostica el equipo y se prepara el presupuesto.</td><td>No</td></tr>
+    <tr><td>3</td><td>Aprobación</td><td>El presupuesto está listo.</td><td>Sí: aprobar o rechazar</td></tr>
     <tr><td>4</td><td>Ejecución</td><td>Su equipo está en reparación.</td><td>No</td></tr>
     <tr><td>5</td><td>Coordinación</td><td>El trabajo está terminado y se coordina la entrega.</td><td>Sí: coordinar la entrega</td></tr>
     <tr><td>6</td><td>Entrega</td><td>El equipo fue entregado o despachado.</td><td>Sí: confirmar recepción</td></tr>
-    <tr><td>7</td><td>Cierre</td><td>Trabajo cerrado; la garantía está vigente.</td><td>No</td></tr>
+    <tr><td>7</td><td>Cierre</td><td>Trabajo cerrado. Si el equipo se reparó, corre la garantía.</td><td>No</td></tr>
   </table>
-  <p>En el detalle de la orden verá las pestañas <b>Resumen y diagnóstico</b>, <b>Cotización</b>, <b>Entrega</b> y <b>Mensajes</b>. El diagnóstico aparece cuando recibe la cotización. En <b>Mis solicitudes</b> puede filtrar sus órdenes por estas mismas etapas.</p>
+  <p>En el detalle de la orden verá las pestañas <b>Resumen y diagnóstico</b>, <b>Presupuesto</b>, <b>Documentos</b>, <b>Entrega</b> y <b>Mensajes</b>. El diagnóstico aparece cuando recibe el presupuesto. En <b>Mis solicitudes</b> puede filtrar sus órdenes por estas mismas etapas y por criticidad. Si Serteacom recibe un equipo suyo sin solicitud previa, la orden aparece igual en su lista.</p>
 
   <h2 id="c6-4">6.4 Cancelar una solicitud</h2>
   <p>Mientras la solicitud esté en la etapa <b>Solicitud</b> y aún no sea aceptada, el panel de la orden muestra el botón <b>Cancelar solicitud</b>. Después de aceptada, pida la cancelación por <b>Mensajes</b>.</p>
 
-  <h2 id="c6-5">6.5 Aprobar o rechazar la cotización</h2>
+  <h2 id="c6-5">6.5 Aprobar o rechazar el presupuesto</h2>
   <div class="duo">
     <div>
-      <p>Cuando la cotización está lista, recibe un aviso y un correo, y la orden aparece en <b>Requieren su respuesta</b>. Revise el detalle en la pestaña <b>Cotización</b>: ítems, neto, IVA, total, plazo, garantía, validez y condiciones.</p>
+      <p>Cuando el presupuesto está listo, recibe un aviso y un correo, y la orden aparece en <b>Requieren su respuesta</b>. Con <b>Ver presupuesto completo</b> revisa e imprime el detalle: ítems, neto, IVA, total, forma de pago, plazo, garantía y validez.</p>
       <h3>Aprobar</h3>
       <ol class="pasos">
         <li>Indique el <b>número de orden de compra</b> y, si quiere, un comentario.</li>
-        <li>Presione <b>Aprobar cotización</b>. El trabajo comienza y se fija el <b>plazo comprometido</b>.</li>
+        <li>Presione <b>Aprobar presupuesto</b>. El trabajo comienza y se fija el <b>plazo comprometido</b>.</li>
       </ol>
       <h3>Rechazar o pedir cambios</h3>
       <ol class="pasos">
         <li>Despliegue <b>Rechazar o pedir cambios</b>.</li>
-        <li>Escriba qué se debe cambiar y presione <b>Enviar respuesta</b>. Serteacom preparará una cotización revisada.</li>
+        <li>Escriba qué se debe cambiar y presione <b>Enviar respuesta</b>. Serteacom preparará un presupuesto revisado.</li>
       </ol>
+      <h3>Retirar sin reparar</h3>
+      <p>Si decide no reparar, despliegue <b>No reparar: retirar el equipo sin reparar</b>, escriba el motivo y presione <b>Retirar sin reparar</b>. Luego coordine la entrega como siempre. La orden se cierra sin garantía.</p>
     </div>
-    <figure><img src="img/cli-aprobar.jpg" alt="Aprobar cotización"><figcaption>Panel para responder la cotización.</figcaption></figure>
+    <figure><img src="img/cli-aprobar.jpg" alt="Aprobar presupuesto"><figcaption>Panel para responder el presupuesto.</figcaption></figure>
   </div>
 
   <h2 id="c6-6">6.6 Seguimiento durante la ejecución</h2>
-  <p>En la etapa <b>Ejecución</b>, el panel indica que su equipo está en reparación y quién es el técnico responsable. La cabecera muestra el plazo comprometido con su indicador de color (ver 3.3). Recibirá un aviso cuando el equipo esté listo para coordinar la entrega.</p>
+  <p>En la etapa <b>Ejecución</b>, el panel indica que su equipo está en reparación y quién es el técnico responsable. La cabecera muestra el plazo comprometido con su indicador de color (ver 3.3). Si Serteacom cambia ese plazo, recibirá un aviso. También se le avisará cuando el equipo esté listo para coordinar la entrega.</p>
 
   <div class="bloque">
   <h2 id="c6-7">6.7 Mensajes</h2>
@@ -626,7 +774,7 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
         <li>Revise la <b>dirección de despacho</b> y el <b>contacto que recibe</b>.</li>
         <li>Presione <b>Confirmar entrega</b>. Operaciones recibe el aviso y registra el despacho.</li>
       </ol>
-      <p>Desde esta etapa puede descargar el <b>informe técnico</b> desde la cabecera de la orden.</p>
+      <p>Desde esta etapa puede abrir el <b>informe técnico</b> y el <b>informe de salida</b> desde la cabecera de la orden.</p>
     </div>
     <figure><img src="img/cli-coordinar.jpg" alt="Coordinar entrega"><figcaption>Panel para coordinar la entrega.</figcaption></figure>
   </div>
@@ -647,13 +795,36 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
 
   <h2 id="c6-10">6.10 Mis equipos</h2>
   <p>Lista los equipos de su empresa con su número de serie, TAG, ubicación, órdenes y último servicio. Al hacer clic en un equipo verá todas sus órdenes, las mediciones finales registradas en cada servicio y su ficha técnica. Es útil para revisar garantías y el historial de fallas de cada activo.</p>
+
+  <h2 id="c6-11">6.11 Documentos de la orden</h2>
+  <p>En la pestaña <b>Documentos</b> puede registrar la solicitud de pedido (SOLPED), la orden de compra (OC), la hoja de entrada de servicio (HES) y el TAG. La tabla indica cuáles exige su empresa para recibir una factura; mantenerlos al día evita retrasos.</p>
+  <ol class="pasos">
+    <li>Elija el <b>documento</b> y el estado <b>Recibido</b>.</li>
+    <li>Indique el <b>número</b> y la <b>fecha</b>. Adjuntar el archivo es opcional.</li>
+    <li>Presione <b>Guardar documento</b>. La orden sigue en la misma etapa.</li>
+  </ol>
+  <p>La orden de compra que indica al aprobar el presupuesto queda registrada aquí automáticamente. Cuando la orden ya está facturada, solo se puede modificar el TAG.</p>
+  <figure class="medio bajo"><img src="img/cli-documentos.jpg" alt="Documentos del cliente" style="max-height:82mm"><figcaption>Pestaña Documentos vista por el cliente.</figcaption></figure>
+
+  <div class="bloque">
+  <h2 id="c6-12">6.12 Mis facturas</h2>
+  <p>Muestra solo las facturas de su empresa: número, empresa emisora, órdenes incluidas, total, saldo, vencimiento y estado. Puede filtrar por empresa emisora y por estado.</p>
+  <figure class="ancho"><img src="img/cli-facturas.jpg" alt="Mis facturas"><figcaption>Facturas vistas por el cliente.</figcaption></figure>
+  </div>
+  <p>Haga clic en una factura para ver sus órdenes y los pagos registrados, o para imprimirla. Si un pago no aparece, escriba a Serteacom: los pagos los registra el jefe de operaciones.</p>
 </section>
 
 <!-- ======================================================= 7 -->
 <section class="capitulo">
   <h1 id="c7">7. Preguntas frecuentes</h1>
   <h3>¿Dónde se guardan los datos de la maqueta?</h3>
-  <p>En el navegador del equipo donde se usa (almacenamiento local). Otro computador u otro navegador no verá los mismos datos. Si se borran los datos de navegación, la maqueta vuelve a su estado inicial.</p>
+  <p>En el navegador del equipo donde se usa (almacenamiento local). Otro computador u otro navegador no verá los mismos datos. Si se borran los datos de navegación, la maqueta vuelve a su estado inicial. Al abrir una versión nueva, los datos guardados se actualizan solos.</p>
+  <h3>¿Las facturas tienen validez ante el SII?</h3>
+  <p>No. Son un registro interno para controlar lo facturado, los pagos y los saldos.</p>
+  <h3>No puedo facturar una orden.</h3>
+  <p>La orden debe estar entregada o cerrada, tener un presupuesto aprobado mayor que $0 y no tener otra factura vigente. Si falta un documento exigido por el cliente, regístrelo en la pestaña <b>Documentos</b> o autorice una excepción.</p>
+  <h3>El código QR no abre desde mi celular.</h3>
+  <p>En la maqueta la ficha existe solo en el computador donde se registró. Funcionará desde otros dispositivos cuando el sistema esté publicado en un servidor.</p>
   <h3>¿Se envían correos?</h3>
   <p>No. Los correos se simulan: quedan registrados en la trazabilidad de la orden con su destinatario y asunto, pero no se envían.</p>
   <h3>No veo una orden que debería ver.</h3>
@@ -664,30 +835,31 @@ code { font-family: Consolas, monospace; background: var(--ground); padding: 0.2
   <p>Debe registrar un avance de 100 % y marcar todas las tareas, o confirmar que las tareas sin marcar no aplican a ese equipo.</p>
   <h3>¿Cómo pruebo el flujo completo?</h3>
   <ol class="pasos">
-    <li>Como cliente (Andrea Soto), cree una solicitud.</li>
-    <li>Como jefe (Patricio Rojas), asígnela a un técnico.</li>
-    <li>Como ese técnico, registre la recepción, mediciones, un repuesto y el diagnóstico.</li>
-    <li>Como jefe, prepare y envíe la cotización. Como cliente, apruébela.</li>
-    <li>Como técnico, marque las tareas, suba una foto, registre 100 % y envíe a control de calidad.</li>
-    <li>Como jefe, apruebe el control de calidad. Como cliente, coordine la entrega.</li>
-    <li>Como jefe, registre el despacho. Como cliente, confirme la recepción y evalúe.</li>
-    <li>Como jefe, revise la pestaña <b>Trazabilidad</b>, el informe técnico y la <b>Bitácora</b>.</li>
+    <li>Como jefe (Patricio Rojas), use <b>Recepción en taller</b>: cliente Sanitaria Pehuén, equipo nuevo sin número de serie y técnico Luis Contreras.</li>
+    <li>Como ese técnico, registre mediciones, un repuesto estimado y el diagnóstico.</li>
+    <li>Como jefe, prepare un presupuesto en UF con trabajos del catálogo. Como cliente (Andrea Soto), apruébelo con una orden de compra.</li>
+    <li>Como técnico, marque las tareas, registre mediciones finales, 100 % de avance y envíe a control de calidad.</li>
+    <li>Como jefe, apruebe el control de calidad y abra el <b>informe de salida</b>.</li>
+    <li>Como cliente, coordine la entrega. Como jefe, registre el despacho. Como cliente, confirme la recepción y evalúe.</li>
+    <li>Como jefe, emita una factura con esa orden y la <code>OT-2026-0132</code> (ambas deben tener la misma empresa emisora). Registre un pago parcial, revise <b>Cuentas por cobrar</b> y luego pague el saldo.</li>
+    <li>Como jefe, vuelva a ingresar el mismo equipo por garantía y compruebe que el presupuesto propone $0.</li>
+    <li>Revise el <b>Informe mensual</b>, la pestaña <b>Trazabilidad</b> y la <b>Bitácora</b>.</li>
   </ol>
 
   <h2 id="c7-1">Anexo: quién actúa en cada etapa</h2>
   <table>
     <tr><th style="width:26%">Estado</th><th style="width:25%">Jefe de operaciones</th><th style="width:25%">Técnico</th><th>Cliente</th></tr>
-    <tr><td>Nueva solicitud</td><td>Asigna o rechaza</td><td>—</td><td>Puede cancelar</td></tr>
+    <tr><td>Nueva solicitud</td><td>Registra la recepción en taller, asigna o rechaza</td><td>—</td><td>Puede cancelar</td></tr>
     <tr><td>Asignada</td><td>Puede reasignar</td><td>Registra la recepción</td><td>Espera</td></tr>
-    <tr><td>En diagnóstico</td><td>Puede reasignar</td><td>Mide y diagnostica</td><td>Espera</td></tr>
-    <tr><td>Cotización en preparación</td><td>Prepara y envía la cotización</td><td>Espera</td><td>Espera</td></tr>
-    <tr><td>Esperando aprobación</td><td>Puede registrar la aprobación</td><td>Espera</td><td>Aprueba o rechaza</td></tr>
+    <tr><td>En diagnóstico</td><td>Puede reasignar o cerrar sin reparación</td><td>Mide y diagnostica</td><td>Espera</td></tr>
+    <tr><td>Presupuesto en preparación</td><td>Prepara y envía el presupuesto, o cierra sin reparación</td><td>Espera</td><td>Espera</td></tr>
+    <tr><td>Esperando aprobación</td><td>Puede registrar la aprobación o cerrar sin reparación</td><td>Espera</td><td>Aprueba, rechaza o retira sin reparar</td></tr>
     <tr><td>En ejecución</td><td>Sigue el avance</td><td>Ejecuta y registra</td><td>Espera</td></tr>
     <tr><td>Control de calidad</td><td>Aprueba o devuelve</td><td>Espera</td><td>Espera (ve «Ejecución»)</td></tr>
     <tr><td>Lista para entrega</td><td>Puede reenviar aviso o registrar la coordinación</td><td>—</td><td>Coordina la entrega</td></tr>
     <tr><td>Entrega coordinada</td><td>Registra el despacho</td><td>—</td><td>Espera</td></tr>
-    <tr><td>Entregada</td><td>Puede cerrar sin evaluación</td><td>—</td><td>Confirma y evalúa</td></tr>
-    <tr><td>Cerrada</td><td>—</td><td>—</td><td>Garantía vigente</td></tr>
+    <tr><td>Entregada</td><td>Factura; puede cerrar sin evaluación</td><td>—</td><td>Confirma y evalúa</td></tr>
+    <tr><td>Cerrada</td><td>Factura y registra los pagos</td><td>—</td><td>Garantía, si el equipo se reparó</td></tr>
   </table>
 </section>
 

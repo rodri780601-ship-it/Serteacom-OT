@@ -12,7 +12,6 @@ MANUAL DE USO
 El manual detallado para cada perfil está en manual/Manual_de_uso_Serteacom_OT.pdf y se puede abrir
 desde el enlace «Manual de uso (PDF)» de la página de ingreso. Para regenerarlo (capturas y PDF) se
 usa: python manual/herramientas/generar.py  (requiere Microsoft Edge, Pillow y pypdf).
-Nota: el manual todavía no describe las pantallas agregadas en esta versión (ver «Novedades»).
 
 CREDENCIALES DE DEMOSTRACIÓN (correo de cada usuario + contraseña de su perfil)
 - Jefe de operaciones: operaciones@serteacom.cl · Operaciones2026
